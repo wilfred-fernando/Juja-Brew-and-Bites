@@ -69,12 +69,14 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
   const [monthKey, setMonthKey] = useState(manilaMonthKey);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const grid = useMemo(() => monthGrid(monthKey), [monthKey]);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
     setLoading(true);
+    setLoadError("");
     supabase
       .rpc("list_pos_booking_calendar", {
         p_start_date: grid.startISO,
@@ -83,6 +85,7 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
       .then(({ data, error }) => {
         if (!active) return;
         if (error) {
+          setLoadError(error.message || "Unable to load bookings.");
           onError?.(error.message);
           setBookings([]);
           return;
@@ -145,6 +148,12 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
             <span className="rounded-full bg-sky-100 px-3 py-1.5 text-sky-700">Pending {stats.pending}</span>
           </div>
         </div>
+
+        {loadError && (
+          <p role="alert" className="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {loadError}
+          </p>
+        )}
 
         <div className="relative min-h-0 flex-1 overflow-auto bg-slate-50 p-3">
           <div className="min-w-[980px] overflow-hidden rounded-xl border border-slate-200 bg-white">

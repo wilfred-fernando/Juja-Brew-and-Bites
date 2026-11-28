@@ -1,10 +1,11 @@
 "use client";
 import AvailabilityToggle from "@/components/AvailabilityToggle";
+import BookingCalendarModal from "@/components/pos/BookingCalendarModal";
 import { bookingReceiptLabel } from "@/lib/bookings/posBookingDisplay.mjs";
 import { branchMenuStock, saveBranchMenuStock } from "@/lib/menuAvailability.mjs";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Clock3, Download, History, LogOut, Maximize2, PackageCheck, RefreshCcw, Trash2, Utensils, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, Download, History, LogOut, Maximize2, PackageCheck, RefreshCcw, Trash2, Utensils, X } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/dateFormat";
 import { KDS_ACTIVE_STATUSES, KDS_VISIBLE_STATUSES } from "@/lib/kds";
@@ -196,6 +197,7 @@ export default function KitchenDisplay() {
   const [alertMessage, setAlertMessage] = useState("");
   const [loadError, setLoadError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [showBookingCalendar, setShowBookingCalendar] = useState(false);
   const [selectedHistoryTicket, setSelectedHistoryTicket] = useState(null);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallButton, setShowInstallButton] = useState(false);
@@ -914,6 +916,13 @@ export default function KitchenDisplay() {
               </button>
               <button
                 type="button"
+                onClick={() => setShowBookingCalendar(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-cyan-200 bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-cyan-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-cyan-100"
+              >
+                <CalendarDays className="h-4 w-4" /> Booking Calendar
+              </button>
+              <button
+                type="button"
                 onClick={() => fetchTickets()}
                 className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-slate-800 shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-50"
               >
@@ -936,6 +945,11 @@ export default function KitchenDisplay() {
             </div>
           </div>
         </header>
+
+        <BookingCalendarModal
+          open={showBookingCalendar}
+          onClose={() => setShowBookingCalendar(false)}
+        />
 
         {alertMessage && (
           <div className="rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-bold text-cyan-900 shadow-lg">
