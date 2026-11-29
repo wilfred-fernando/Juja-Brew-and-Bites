@@ -1,6 +1,7 @@
 "use client";
 import AvailabilityToggle from "@/components/AvailabilityToggle";
 import BookingCalendarModal from "@/components/pos/BookingCalendarModal";
+import { BookingReminderAlerts } from "@/components/pos/BookingReminders";
 import { bookingReceiptLabel } from "@/lib/bookings/posBookingDisplay.mjs";
 import { branchMenuStock, saveBranchMenuStock } from "@/lib/menuAvailability.mjs";
 
@@ -949,6 +950,11 @@ export default function KitchenDisplay() {
         <BookingCalendarModal
           open={showBookingCalendar}
           onClose={() => setShowBookingCalendar(false)}
+        />
+        <BookingReminderAlerts
+          storeId={assignedStoreId || null}
+          enabled={Boolean(assignedStoreId || userRole === "super_admin")}
+          surface="kds"
         />
 
         {alertMessage && (

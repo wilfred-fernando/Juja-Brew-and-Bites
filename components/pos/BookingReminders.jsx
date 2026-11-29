@@ -15,7 +15,7 @@ export default function BookingReminders({ storeId, enabled }) {
   return <><PosBookingWidget storeId={storeId} enabled={enabled} /><BookingReminderAlerts storeId={storeId} enabled={enabled} /></>;
 }
 
-function BookingReminderAlerts({ storeId, enabled }) {
+export function BookingReminderAlerts({ storeId, enabled, surface = 'pos' }) {
   const [reminder, setReminder] = useState(null);
   const controls = useRef(null);
   const acknowledgeButton = useRef(null);
@@ -25,10 +25,12 @@ function BookingReminderAlerts({ storeId, enabled }) {
 
   useEffect(() => {
     setReminder(null);
-    if (!enabled || !storeId) return;
+    if (!enabled || (!storeId && surface === 'pos')) return;
     let disposed = false, fetching = false, checking = false, bookings = [], fetchedAt = 0, active = null;
     const owner = crypto.randomUUID();
-    const scope = `juja:booking-reminders:v1:${storeId}`;
+    const scope = surface === 'kds'
+      ? `juja:kds-booking-reminders:v1:${storeId ?? 'all'}`
+      : `juja:booking-reminders:v1:${storeId}`;
     // Fall back to this session if browser storage is unavailable.
     const memory = new Map();
     let storageUnavailable = false;
@@ -73,7 +75,7 @@ function BookingReminderAlerts({ storeId, enabled }) {
       if (disposed || fetching) return;
       fetching = true;
       try {
-        const { data, error } = await supabase.rpc('list_pos_booking_reminders', { p_store_id: String(storeId) });
+        const { data, error } = await supabase.rpc('list_pos_booking_reminders', { p_store_id: storeId == null ? null : String(storeId) });
         if (!disposed && !error && Array.isArray(data)) { bookings = data; fetchedAt = Date.now(); }
       } catch { /* Timed retry and focus/online events refresh the schedule. */ }
       finally { fetching = false; if (!disposed) void check(); }
@@ -108,7 +110,7 @@ function BookingReminderAlerts({ storeId, enabled }) {
       document.removeEventListener('visibilitychange', onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [storeId, enabled]);
+  }, [storeId, enabled, surface]);
 
   useEffect(() => {
     if (!audibleReminderKey) return;
