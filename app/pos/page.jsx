@@ -33,6 +33,7 @@ import { applyAnnualPointResetToMember, resetMemberPointsIfExpired } from "@/lib
 import { isWelcomeVoucher, WELCOME_VOUCHER_REWARD_TEXT } from "@/lib/loyalty/welcomeVoucher";
 import { welcomeVoucherDiscount, welcomeVoucherSelectionError, welcomeVoucherSettlementError, welcomeVoucherPaidPartnerExclusions } from "@/lib/posWelcomeVoucher";
 import { createCupLabelCanvas } from "@/lib/cupLabelCanvas.mjs";
+import { fetchPosPrinterRouting } from "@/lib/posPrinterRouting.mjs";
 import { savePosPrinterProfile } from "@/lib/posPrinterProfiles.mjs";
 import { loyaltyEligibleLineTotal } from "@/lib/menuPromos";
 import { ensureNativeNotificationPermission, isNativeApp, showNativeNotification } from "@/lib/nativeNotifications";
@@ -6264,6 +6265,7 @@ export default function POSPage() {
       setStoreId(activeStoreId);
       if (String(profile.store_id) === String(activeStoreId)) setAssignedAvailabilityStoreId(activeStoreId);
 
+      await Promise.allSettled([loadPrinters(activeStoreId), loadBarPrinterCategories(activeStoreId), loadPosSettings(activeStoreId)]);
       await fetchPendingCount(activeStoreId); 
       await loadShiftState(activeStoreId, session.user.id);
       await fetchData(activeStoreId);
@@ -6295,8 +6297,8 @@ export default function POSPage() {
       .eq("is_active", true);
 
     if (error) {
-      showToast("error", "Printer Error", error.message);
-      return;
+      if (cached) return cached;
+      throw new Error(`Printer setup could not load: ${error.message}`);
     }
 
     const map = { receipt: null, order_slip: null, cup_label: null };
@@ -6305,73 +6307,25 @@ export default function POSPage() {
     setPrinterForm(createPrinterProfiles(map));
     void setLocalSnapshot("pos_printers", map, { storeId: sid }).catch(err => console.warn("Printer cache save skipped", err));
     void warmBluetoothPrinterDeviceCache(map).catch((err) => console.warn("Bluetooth remembered-device cache skipped", err));
+    return map;
   }
 
-  async function loadBarPrinterCategories(sid, categoryRows = categories) {
-    if (!sid) return;
-    const { data: groups, error: groupError } = await supabase
-      .from("pos_printer_groups")
-      .select("id, name, is_active")
-      .eq("store_id", sid);
-
-    if (groupError) {
-      console.warn("Unable to load printer groups", groupError);
-      setBarPrinterCategoryIds([]);
-      setBarPrinterCategoryNames([]);
-      setOrderSlipPrinterGroups([]);
-      return;
+  async function loadBarPrinterCategories(sid) {
+    let groups;
+    try {
+      groups = await fetchPosPrinterRouting(supabase, sid);
+      void setLocalSnapshot("pos_printer_routing", groups, { storeId: sid }).catch(error => console.warn("Printer routing cache skipped", error));
+    } catch (error) {
+      const cached = await getLocalSnapshot("pos_printer_routing", { storeId: sid }).catch(() => null);
+      if (!Array.isArray(cached?.data)) throw new Error("Printer category routing could not load. Reconnect and retry printing.");
+      groups = cached.data;
     }
-
-    const activeSlipGroups = (groups || [])
-      .filter((group) => group.is_active !== false)
-      .filter((group) => String(group.name || "").toLowerCase().includes("kitchen") || String(group.name || "").trim().toLowerCase() === "bar");
-
-    if (activeSlipGroups.length === 0) {
-      setBarPrinterCategoryIds([]);
-      setBarPrinterCategoryNames([]);
-      setOrderSlipPrinterGroups([]);
-      setActiveKitchenTables([]);
-      return;
-    }
-
-    const { data: mapping, error: mappingError } = await supabase
-      .from("pos_printer_group_categories")
-      .select("printer_group_id, menu_category_id")
-      .eq("store_id", sid)
-      .in("printer_group_id", activeSlipGroups.map((group) => group.id));
-
-    if (mappingError) {
-      console.warn("Unable to load printer group categories", mappingError);
-      setBarPrinterCategoryIds([]);
-      setBarPrinterCategoryNames([]);
-      setOrderSlipPrinterGroups([]);
-      return;
-    }
-
-    const categoryNameById = new Map((categoryRows || []).map((category) => [String(category.id), category.name]).filter(([id]) => Boolean(id)));
-    const printerGroups = activeSlipGroups.map((group) => {
-      const categoryIds = Array.from(new Set(
-        (mapping || [])
-          .filter((row) => String(row.printer_group_id) === String(group.id))
-          .map((row) => row.menu_category_id)
-          .filter(Boolean)
-      ));
-      const categoryNames = Array.from(new Set(categoryIds.map((id) => categoryNameById.get(String(id))).filter(Boolean)));
-      return {
-        id: group.id,
-        name: group.name,
-        key: String(group.name || "").trim().toLowerCase(),
-        categoryIds,
-        categoryNames,
-      };
-    });
-
-    const barGroup = printerGroups.find((group) => group.key === "bar");
-
-    setBarPrinterCategoryIds(barGroup?.categoryIds || []);
-    setBarPrinterCategoryNames(barGroup?.categoryNames || []);
-    setOrderSlipPrinterGroups(printerGroups);
-    fetchActiveKitchenTables(sid, printerGroups).catch((err) => console.warn("Active kitchen table refresh skipped", err));
+    const bar = groups.find(group => group.key === "bar");
+    setBarPrinterCategoryIds(bar?.categoryIds || []);
+    setBarPrinterCategoryNames(bar?.categoryNames || []);
+    setOrderSlipPrinterGroups(groups);
+    void fetchActiveKitchenTables(sid, groups).catch(error => console.warn("Active kitchen table refresh skipped", error));
+    return groups;
   }
 
   async function fetchActiveVouchers(memberId) {
@@ -6768,18 +6722,20 @@ export default function POSPage() {
   } = {}) {
     if (!shouldAutoPrintCupLabels(labelDining)) return;
 
+    try {
+    const liveGroups = await loadBarPrinterCategories(storeId);
+    const barGroup = liveGroups.find(group => group.key === "bar");
     const jobs = cupLabelJobs(labelCart, lines => buildCupLabels({
       orderId,
       cart: lines,
       diningOptionName: bookingDisplayLabel(labelDining, confirmedBookings, bookingLabelMetadata),
       printedAt,
       storeName: currentStore?.store_name || currentStore?.name || currentStore?.branch_name || "Juja Brew & Bites",
-      barCategoryIds: barPrinterCategoryIds,
-      barCategoryNames: barPrinterCategoryNames,
+      barCategoryIds: barGroup?.categoryIds || [],
+      barCategoryNames: barGroup?.categoryNames || [],
     }));
     if (!jobs.length) return;
 
-    try {
       const namespace = `pos_cup_labels:${orderId}`;
       const work = () => deliverOrderSlips({
         jobs,
@@ -6795,8 +6751,8 @@ export default function POSPage() {
     }
   }
 
-  async function isBluetoothPrinterConnected(role = "receipt") {
-    const cfg = printerConfig?.[role];
+  async function isBluetoothPrinterConnected(role = "receipt", config = printerConfig) {
+    const cfg = config?.[role];
     if (!cfg || cfg.transport === "browser") return true;
     if (getCachedBluetoothPrinterCharacteristic(cfg)) return true;
 
@@ -6838,10 +6794,18 @@ export default function POSPage() {
     });
   }
 
+  const printerWorkRef = useRef(Promise.resolve());
   async function printByRoleWhenReady(role, text, options = {}) {
-    const ready = await isBluetoothPrinterConnected(role);
-    if (!ready) await promptPrinterReconnectBeforePrint(role);
-    return printByRole(role, text, printerConfig, { fallbackToBrowser: false, ...options });
+    const work = async () => {
+      const config = await loadPrinters(storeId);
+      if (!config?.[role]) throw new Error("No saved printer for this group. Open Printer Setup and choose a printer.");
+      const ready = await isBluetoothPrinterConnected(role, config);
+      if (!ready) await promptPrinterReconnectBeforePrint(role);
+      return printByRole(role, text, config, { fallbackToBrowser: false, ...options });
+    };
+    const result = printerWorkRef.current.then(work, work);
+    printerWorkRef.current = result.catch(() => {});
+    return result;
   }
 
   const orderSlipWorkRef = useRef(Promise.resolve());
@@ -6856,10 +6820,12 @@ export default function POSPage() {
     titleSuffix = "",
     throwOnError = false,
   } = {}) {
+    try {
     const cartRows = slipCart || [];
     if (cartRows.length === 0) return;
 
-    const configuredJobs = (orderSlipPrinterGroups || [])
+    const livePrinterGroups = await loadBarPrinterCategories(storeId);
+    const configuredJobs = (livePrinterGroups || [])
       .map((group) => ({
         groupName: normalizeLabelLine(group.name || "Order Slip"),
         key: String(group.id || group.name),
@@ -6873,7 +6839,6 @@ export default function POSPage() {
       ? [{ key: "unassigned", groupName: "Order Slip", items: unmatchedItems }]
       : [])], cartRows, slipDining);
 
-    try {
       const { data: slipSettings, error: slipSettingsError } = await supabase.from("pos_receipt_settings")
         .select("print_kitchen_order_slips").eq("store_id", storeId).maybeSingle();
       const printJobs = enabledOrderSlipJobs(allPrintJobs, !slipSettingsError && slipSettings?.print_kitchen_order_slips === true);
@@ -8623,6 +8588,18 @@ export default function POSPage() {
     }));
   }
 
+  async function loadReceiptPrintCart(receipt) {
+    const rows = await loadReceiptItemsForAction(receipt);
+    let source = receipt;
+    const orderId = receipt.order_id || (receipt.source === "web_order" ? null : receipt.id);
+    if (orderId) {
+      const { data, error } = await supabase.from("orders").select("items")
+        .eq("id", orderId).eq("store_id", receipt.store_id || storeId).maybeSingle();
+      if (!error && Array.isArray(data?.items)) source = { ...receipt, items: data.items };
+    }
+    return enrichOrderItemsForKds(normalizeOrderItemRowsForReceipt(rows, source));
+  }
+
   async function reprintReceipt(receipt) {
     if (!receipt?.receipt_number || reprintingReceipt) return;
     let items = [];
@@ -8684,7 +8661,7 @@ export default function POSPage() {
         return;
       }
 
-      const slipCart = normalizeOrderItemRowsForReceipt(items, receipt).map((row) => ({
+      const slipCart = (await loadReceiptPrintCart(receipt)).map((row) => ({
         ...row,
         name: row.item || row.name || "Item",
         quantity: Math.max(1, Number(row.quantity || row.qty || 1)),
@@ -8718,51 +8695,25 @@ export default function POSPage() {
 
   async function reprintCupLabelsForReceipt(receipt) {
     if (!receipt?.receipt_number || reprintingCupLabel) return;
-    let items = [];
-    try {
-      items = await loadReceiptItemsForAction(receipt);
-    } catch (error) {
-      showToast("error", "Cup Label Reprint Failed", error?.message || "Unable to load receipt items.");
-      return;
-    }
-    const labelCart = normalizeOrderItemRowsForReceipt(items, receipt).map((row) => ({
-      ...row,
-      name: row.item || row.name || "Item",
-      quantity: Math.max(1, Number(row.quantity || row.qty || 1)),
-      categoryId: row.categoryId || row.category_id || row.menu_category_id || row.category?.id || null,
-      category_id: row.category_id || row.categoryId || row.menu_category_id || null,
-      category: row.category || row.categoryName || row.category_name || "",
-      categoryName: row.categoryName || row.category_name || row.category || "",
-      variantDetails: row.variantDetails || row.variant_details || row.variant_name || "",
-      selectedOptions: row.selectedOptions || row.selected_options || row.options || row.modifiers || [],
-      instructions: row.instructions || row.note || row.specialInstructions || row.special_instructions || "",
-    }));
-    const labels = buildCupLabels({
-      orderId: receipt.receipt_number,
-      cart: labelCart,
-      diningOptionName: receipt.dining_option || receipt.order_type || receipt.description || "Receipt",
-      printedAt: receiptDisplayTimestamp(receipt) || receipt.created_at || new Date(),
-      storeName: receipt.store_name || receipt.branch_name || currentStore?.store_name || currentStore?.name || currentStore?.branch_name || "Juja Brew & Bites",
-      barCategoryIds: barPrinterCategoryIds,
-      barCategoryNames: barPrinterCategoryNames,
-    });
-
-    if (labels.length === 0) {
-      showToast("info", "No Cup Labels", "This receipt has no items assigned to the Bar printer group.");
-      return;
-    }
-
     setReprintingCupLabel(true);
     try {
-      for (const label of labels) {
-        await printByRoleWhenReady("cup_label", label);
+      const [labelCart, groups] = await Promise.all([loadReceiptPrintCart(receipt), loadBarPrinterCategories(storeId)]);
+      const bar = groups.find(group => group.key === "bar");
+      if (!bar?.categoryIds?.length && !bar?.categoryNames?.length) throw new Error("Bar printer categories are not configured for this branch.");
+      const labels = buildCupLabels({ orderId: receipt.receipt_number, cart: labelCart,
+        diningOptionName: receipt.dining_option || receipt.order_type || receipt.description || "Receipt",
+        printedAt: receiptDisplayTimestamp(receipt) || receipt.created_at || new Date(),
+        storeName: receipt.store_name || receipt.branch_name || currentStore?.store_name || currentStore?.name || "Juja Brew & Bites",
+        barCategoryIds: bar.categoryIds, barCategoryNames: bar.categoryNames });
+      if (!labels.length) {
+        showToast("info", "No Cup Labels", "This receipt has no items assigned to the Bar printer group.");
+        return;
       }
-      showToast("success", "Cup Labels Reprinted", `${labels.length} label${labels.length === 1 ? "" : "s"} sent to the cup label printer.`);
+      for (const label of labels) await printByRoleWhenReady("cup_label", label);
+      showToast("success", "Cup Labels Reprinted", `${labels.length} labels sent to the cup label printer.`);
     } catch (error) {
       showToast("error", "Cup Label Reprint Failed", error?.message || "Unable to reprint cup labels.");
-    } finally {
-      setReprintingCupLabel(false);
-    }
+    } finally { setReprintingCupLabel(false); }
   }
 
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
