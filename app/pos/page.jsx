@@ -33,6 +33,7 @@ import { applyAnnualPointResetToMember, resetMemberPointsIfExpired } from "@/lib
 import { isWelcomeVoucher, WELCOME_VOUCHER_REWARD_TEXT } from "@/lib/loyalty/welcomeVoucher";
 import { welcomeVoucherDiscount, welcomeVoucherSelectionError, welcomeVoucherSettlementError, welcomeVoucherPaidPartnerExclusions } from "@/lib/posWelcomeVoucher";
 import { createCupLabelCanvas } from "@/lib/cupLabelCanvas.mjs";
+import { savePosPrinterProfile } from "@/lib/posPrinterProfiles.mjs";
 import { loyaltyEligibleLineTotal } from "@/lib/menuPromos";
 import { ensureNativeNotificationPermission, isNativeApp, showNativeNotification } from "@/lib/nativeNotifications";
 import {
@@ -6274,10 +6275,14 @@ export default function POSPage() {
 
   async function loadPrinters(sid) {
     if (!sid) return;
-    const media = (await getLocalSnapshot("pos_printer_media", { storeId: sid }))?.data || {};
+    const readPrinterCache = async (namespace) => {
+      try { return await getLocalSnapshot(namespace, { storeId: sid }); }
+      catch (error) { console.warn("Printer cache read skipped", error); return null; }
+    };
+    const media = (await readPrinterCache("pos_printer_media"))?.data || {};
     const withMedia = map => ({ ...map, cup_label: map.cup_label
       ? { ...map.cup_label, ...(media[printerMediaKey(map.cup_label)] || {}) } : null });
-    const cachedRaw = (await getLocalSnapshot("pos_printers", { storeId: sid }))?.data;
+    const cachedRaw = (await readPrinterCache("pos_printers"))?.data;
     const cached = cachedRaw ? withMedia(cachedRaw) : null;
     if (cached) {
       setPrinterConfig(cached);
@@ -6296,10 +6301,10 @@ export default function POSPage() {
 
     const map = { receipt: null, order_slip: null, cup_label: null };
     (data || []).forEach((p) => { map[p.role] = p.role === "cup_label" ? { ...p, ...(media[printerMediaKey(p)] || {}) } : p; });
-    await setLocalSnapshot("pos_printers", map, { storeId: sid });
-    await warmBluetoothPrinterDeviceCache(map).catch((err) => console.warn("Bluetooth remembered-device cache skipped", err));
     setPrinterConfig(map);
     setPrinterForm(createPrinterProfiles(map));
+    void setLocalSnapshot("pos_printers", map, { storeId: sid }).catch(err => console.warn("Printer cache save skipped", err));
+    void warmBluetoothPrinterDeviceCache(map).catch((err) => console.warn("Bluetooth remembered-device cache skipped", err));
   }
 
   async function loadBarPrinterCategories(sid, categoryRows = categories) {
@@ -8930,10 +8935,12 @@ export default function POSPage() {
           store_id: storeId,
           ...databaseConfig,
         };
-        const res = existing?.id
-          ? await supabase.from("pos_printers").update(payload).eq("id", existing.id)
-          : await supabase.from("pos_printers").insert([payload]);
-        if (res.error) return showToast("error", "Printer Save Failed", res.error.message);
+        try {
+          const saved = await savePosPrinterProfile(supabase, payload);
+          setPrinterConfig(previous => ({ ...previous, [role]: saved }));
+        } catch (error) {
+          return showToast("error", "Printer Save Failed", error.message);
+        }
       } else if (existing?.id) {
         const { error } = await supabase.from("pos_printers").update({ is_active: false }).eq("id", existing.id);
         if (error) return showToast("error", "Printer Save Failed", error.message);
