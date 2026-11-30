@@ -207,6 +207,7 @@ function inferPrinterModel(role, source = {}) {
 }
 
 function createPrinterProfile(role, source = {}) {
+  source = source || {};
   const isCupLabel = role === "cup_label";
   const model = inferPrinterModel(role, source);
   const modelMarker = String(model || "").toLowerCase();
