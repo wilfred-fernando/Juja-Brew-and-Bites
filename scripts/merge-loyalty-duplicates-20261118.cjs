@@ -6,7 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 loadEnvConfig(process.cwd());
-const plan = [
+const plan = process.argv.includes('--only-zita')
+  ? [['JUJA2025000016', 'JUJA2026000743', 'Zita Garcia']]
+  : [
   ['JUJA2025000129', 'JUJA2026001070', 'Jasmin Andal'],
   ['JUJA2025000512', 'JUJA2026000955', 'Mikyla Ussher'],
   ['JUJA2026000725', 'JUJA2026000736', 'Jevieclaire Robea'],

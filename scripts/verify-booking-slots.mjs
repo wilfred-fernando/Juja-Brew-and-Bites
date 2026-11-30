@@ -9,7 +9,8 @@ const booking = (start, end, extra = {}) => ({
 });
 assert.deepEqual(adjustedBookingHours(day), [10, 14, 18, 22]);
 assert.deepEqual(visibleBookingHours(day, [booking('10:00', '13:00')]), [10, 14, 18, 22]);
-assert.deepEqual(visibleBookingHours(day, [booking('19:00', '22:00')]), [10, 14, 18, 19, 22, 23]);
+assert.deepEqual(visibleBookingHours(day, [booking('19:00', '22:00')]), [10, 14, 19, 23]);
+assert.deepEqual(visibleBookingHours(day, [booking('11:00', '14:00')]), [11, 15, 19, 23]);
 assert.deepEqual(visibleBookingHours(day, [booking('19:00', '22:00', { status: 'cancelled' })]), [10, 14, 18, 22]);
 assert.deepEqual(adjustedBookingHours(day, [booking('19:00', '22:00')]), [10, 14, 23]);
 assert.deepEqual(adjustedBookingHours(day, [booking('18:00', '21:00')]), [10, 14, 22]);

@@ -43,6 +43,12 @@ yarn-error.log*
 /tmp/storage-migration/
 /tmp/juja-stamp-tests/
 
+# Local release checkouts, browser verification profiles, and chat attachments.
+/tmp/printer-release-*/
+/tmp/cup-label-preview/
+/tmp/git-sync-*/
+/.codex-attachments/
+
 # env files (can opt-in for committing if needed)
 .env*
 

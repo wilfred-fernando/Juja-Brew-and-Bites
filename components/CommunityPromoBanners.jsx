@@ -53,7 +53,7 @@ export default function CommunityPromoBanners({ detailed = false, layout = "grid
             <p className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${campaign.tone}`}>{campaign.label}</p>
             <h2 className="mt-3 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">{campaign.title}</h2>
             <p className="mt-2 text-sm font-medium text-stone-700">{campaign.schedule}</p>
-            {detailed && <p className="mt-3 text-sm leading-7 text-stone-600">{campaign.details}</p>}
+            {detailed && <p className="mt-3 whitespace-pre-line text-sm leading-7 text-stone-600">{campaign.details}</p>}
             {campaign.requiresId !== false && (
               <p className="mt-4 text-xs text-stone-500">Available in store · Present your valid ID before payment</p>
             )}
