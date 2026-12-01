@@ -267,6 +267,7 @@ function timeOptionsWithCurrent(value) {
     { value: current, label: timeLabel(current) },
   ].sort((a, b) => timeMinutes(a.value) - timeMinutes(b.value));
 }
+const payrollStatusLabel = status => !status || status === "draft" ? "For Approval" : status;
 function statusClass(status) {
   const s = String(status || "draft").toLowerCase();
   if (s === "paid") return "bg-cyan-50 text-cyan-700 border-cyan-100";
@@ -1504,7 +1505,10 @@ export default function AdminPayrollPage() {
           ),
       ),
     ]);
-    setNotice("Cutoff schedule saved.");
+    const {data:updatedPayroll,error:payrollError}=await supabase.from("payroll_entries").select("*").eq("period_id",selectedPeriodId).eq("employee_id",selectedEmployeeId);
+    if(payrollError)return setNotice("Schedule saved. Refresh payroll to see its approval status.");
+    setEntries(previous=>[...(updatedPayroll||[]),...previous.filter(row=>!(row.period_id===selectedPeriodId&&row.employee_id===selectedEmployeeId))]);
+    setNotice("Cutoff schedule saved. Affected payroll requires approval again.");
   }
   async function saveCutoffAttendance(e) {
     e.preventDefault();
@@ -1591,7 +1595,7 @@ export default function AdminPayrollPage() {
       { revertApprovedToDraft: true },
     );
     if (payrollSynced)
-      setNotice("Cutoff attendance saved and payroll details updated.");
+      setNotice("Cutoff attendance saved and payroll details updated. Approval is required again.");
   }
 
   function downloadAttendancePrintReport() {
@@ -1639,7 +1643,7 @@ export default function AdminPayrollPage() {
     if (!payload) return false;
     if (
       options.revertApprovedToDraft &&
-      String(existingEntry?.status || "").toLowerCase() === "approved"
+      ["approved", "paid"].includes(String(existingEntry?.status || "").toLowerCase())
     ) {
       payload.status = "draft";
     }
@@ -2346,7 +2350,7 @@ export default function AdminPayrollPage() {
     } else {
       setEntries((prev) => [data, ...prev.filter((row) => row.id !== id)]);
       setEntryModalOpen(false);
-      setNotice("Payroll entry saved.");
+      setNotice(entryForm.status === "paid" ? "Paid payroll updated and linked Salary expense synchronized." : "Payroll entry saved.");
     }
     setSaving(false);
   }
@@ -3052,13 +3056,14 @@ export default function AdminPayrollPage() {
                           <span
                             className={`rounded-full border px-3 py-1 text-[10px] font-semibold uppercase ${statusClass(entry.status)}`}
                           >
-                            {entry.status || "draft"}
+                            {payrollStatusLabel(entry.status)}
                           </span>{" "}
                         </td>{" "}
                         <td className="pr-3 text-right">
                           {" "}
                           <div className="flex justify-end gap-2">
                             {" "}
+                            {canApprovePayroll && <button type="button" onClick={()=>openEntryModal(entry)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[10px] font-semibold uppercase text-slate-700">Edit</button>}
                             {canApprovePayroll &&
                             entry.status !== "approved" &&
                             entry.status !== "paid" ? (
@@ -3113,6 +3118,7 @@ export default function AdminPayrollPage() {
                 <td className="py-3"><span className={`rounded-full border px-3 py-1 text-[10px] font-semibold uppercase ${statusClass(entry.status)}`}>{entry.status || "draft"}</span></td>
                 <td className="py-3 text-right">
                   <div className="flex justify-end gap-2">
+                    {canApprovePayroll && <button type="button" onClick={()=>openEntryModal(entry)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[10px] font-semibold uppercase text-slate-700">Edit</button>}
                     {canApprovePayroll && !["approved", "paid"].includes(String(entry.status || "").toLowerCase()) ? <button type="button" onClick={() => updateEntryStatus(entry, "approved")} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-[10px] font-semibold uppercase text-blue-600">Approve</button> : null}
                     {canMarkEntryPaid(entry) ? <button type="button" onClick={() => updateEntryStatus(entry, "paid")} className="rounded-lg border border-cyan-100 bg-cyan-50 px-3 py-2 text-[10px] font-semibold uppercase text-cyan-700">Paid</button> : null}
                   </div>
@@ -5358,7 +5364,7 @@ export default function AdminPayrollPage() {
                     className={`mt-1 inline-flex rounded-full border px-3 py-1 text-[10px] font-semibold uppercase ${statusClass(payslipEntry.status)}`}
                   >
                     {" "}
-                    {payslipEntry.status || "draft"}{" "}
+                    {payrollStatusLabel(payslipEntry.status)}{" "}
                   </span>{" "}
                 </div>{" "}
               </div>{" "}

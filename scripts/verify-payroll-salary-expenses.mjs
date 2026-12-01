@@ -4,6 +4,7 @@ try{
  await db.query('begin');if(!(await db.query("select to_regprocedure('public.payroll_salary_expense_sync()') installed")).rows[0].installed)await db.query(fs.readFileSync('supabase/migrations/20261111110000_payroll_salary_expenses.sql','utf8').replace(/^begin;/,'').replace(/commit;\s*$/,''));
  await db.query(fs.readFileSync('supabase/migrations/20261111120000_payroll_salary_ar_cash.sql','utf8').replace(/^begin;/,'').replace(/commit;\s*$/,''));
  await db.query(fs.readFileSync('supabase/migrations/20261118130000_super_admin_payroll_expense_actions.sql','utf8'));
+ await db.query(fs.readFileSync('supabase/migrations/20261201100000_paid_payroll_edits_reapproval.sql','utf8').replace(/^begin;/,'').replace(/commit;\s*$/,''));
  const admin=(await db.query("select id from profiles where lower(role)='super_admin' limit 1")).rows[0].id;
  const regularAdmin=(await db.query("select id from profiles where lower(role)='admin' limit 1")).rows[0].id;
  const actAs=(userId)=>db.query("select set_config('request.jwt.claim.sub',$1,true)",[userId]);
@@ -27,7 +28,7 @@ try{
  const edited=(await db.query("select finance_update_expense('overall',$1,$2) as expense",[expense.id,{description:'Corrected salary expense'}])).rows[0].expense;
  assert.equal(edited.description,'Corrected salary expense');assert.equal(edited.payroll_entry_id,id);
  await reject(()=>db.query('update finance_expenses set payroll_entry_id=null where id=$1',[expense.id]));
- await reject(()=>db.query('update payroll_entries set net_total=999 where id=$1',[id]));await reject(()=>db.query("update payroll_entries set status='draft' where id=$1",[id]));
+ await db.query('update payroll_entries set net_total=999 where id=$1',[id]);assert.equal(Number((await db.query('select total from finance_expenses where id=$1',[expense.id])).rows[0].total),999);
  assert.equal((await db.query('delete from finance_expenses where id=$1 returning id',[expense.id])).rowCount,1);
  assert.equal((await db.query('select status from payroll_entries where id=$1',[id])).rows[0].status,'paid');
  console.log('PASS: approval then payment required; one Salary expense per employee; net pay amount; no duplicates; Salary summary totals; linked records protected. All database test writes rolled back.');
