@@ -13,7 +13,14 @@
   padding-bottom: 1rem;
 }
 
-.quote header p, .quote dt {
+.logo {
+  display: block;
+  height: auto;
+  margin-bottom: .75rem;
+  width: min(100%, 19rem);
+}
+
+.quote dt {
   color: #475569;
   font-size: .75rem;
   font-weight: 700;

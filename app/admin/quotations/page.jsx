@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Printer, Trash2 } from "lucide-react";
+import Image from "next/image";
+import { Plus, Printer, Save, Trash2 } from "lucide-react";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { branchMenuAvailability } from "@/lib/menuAvailability.mjs";
 import { isPromoMenuItem } from "@/lib/menuPromos";
 import { isOptionGroupVisibleOn } from "@/lib/menuVisibility";
@@ -11,6 +13,8 @@ import styles from "./quotation.module.css";
 const panel = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const secondary = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50";
+const savedPageSize = 20;
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const peso = (cents) => money.format(cents / 100);
 const cents = (value) => Math.round((Number(value) || 0) * 100);
@@ -88,7 +92,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
       <header>
-        <p>JUJA BREW & BITES</p>
+        <Image className={styles.logo} src="/images/quotation-logo.png" width={1100} height={262} alt="JUJA Brew & Bites" unoptimized loading="eager" />
         <h2>Advance Order Quotation</h2>
       </header>
       <dl>
@@ -128,6 +132,15 @@ export default function QuotationsPage() {
   const [search, setSearch] = useState("");
   const [itemId, setItemId] = useState("");
   const [lines, setLines] = useState([]);
+  const [savedQuote, setSavedQuote] = useState(null);
+  const [savedBranchName, setSavedBranchName] = useState("");
+  const [savedList, setSavedList] = useState(null);
+  const [savedPage, setSavedPage] = useState(0);
+  const [refreshSaved, setRefreshSaved] = useState(0);
+  const [listError, setListError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -143,30 +156,151 @@ export default function QuotationsPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const start = savedPage * savedPageSize;
+    getSupabaseClient().from("advance_order_quotations")
+      .select("id, customer, branch_name, order_date")
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(start, start + savedPageSize)
+      .abortSignal(controller.signal)
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        setSavedList(data || []);
+        setListError(error ? "Could not load saved quotations." : "");
+      });
+    return () => controller.abort();
+  }, [savedPage, refreshSaved]);
+
   const branch = catalog?.stores.find((store) => String(store.id) === storeId);
   const carried = branch && branchMenuAvailability(storeId, catalog.categories, catalog.itemStoreAvailability, catalog.categoryStoreAvailability);
   const menu = carried ? catalog.items.filter((item) => item.is_available !== false && !isPromoMenuItem(item) && carried(item)) : [];
   const matching = menu.filter((item) => key(`${item.name} ${item.category || ""}`).includes(key(search)));
   const item = matching.find((entry) => String(entry.id) === itemId);
   const total = lines.reduce((sum, line) => sum + line.unit * Number(line.quantity), 0);
-  const ready = Boolean(customer.trim() && branch && formatDate(orderDate) && lines.length
-    && lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999));
-  const quote = { customer, branch: branch?.name, orderDate, orderTime, fulfillment, lines, notes, total };
+  const branchName = savedBranchName || branch?.name || "";
+  const validLines = lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999);
+  const canSave = Boolean(customer.trim() && validLines && (!orderDate || formatDate(orderDate)));
+  const ready = Boolean(canSave && branchName && orderDate && lines.length);
+  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, total };
+  const draft = { customer: customer.trim(), store_id: storeId || null, branch_name: branchName || null,
+    order_date: orderDate || null, order_time: orderTime || null, fulfillment, notes, lines };
+  const signature = JSON.stringify(draft);
+  const dirty = savedQuote
+    ? signature !== savedQuote.signature
+    : Boolean(customer.trim() || storeId || orderDate || orderTime || notes || lines.length || fulfillment !== "Pickup");
+
+  function showQuote(row) {
+    const time = row?.order_time?.slice(0, 5) || "";
+    setCustomer(row?.customer || "");
+    setStoreId(row?.store_id || "");
+    setSavedBranchName(row?.branch_name || "");
+    setOrderDate(row?.order_date || "");
+    setOrderTime(time);
+    setFulfillment(row?.fulfillment || "Pickup");
+    setNotes(row?.notes || "");
+    setLines(row?.lines || []);
+    setSearch("");
+    setItemId("");
+    setSavedQuote(row ? { id: row.id, updatedAt: row.updated_at, signature: JSON.stringify({
+      customer: row.customer, store_id: row.store_id, branch_name: row.branch_name,
+      order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment, notes: row.notes, lines: row.lines,
+    }) } : null);
+  }
+
+  function canSwitchQuote() {
+    return !busy && (!dirty || window.confirm("Discard unsaved changes to this quotation?"));
+  }
+
+  async function openQuote(id) {
+    if (!canSwitchQuote()) return;
+    setBusy(true);
+    setSaveError("");
+    setStatus("");
+    try {
+      const { data, error } = await getSupabaseClient().from("advance_order_quotations").select("*").eq("id", id).single();
+      if (error) throw error;
+      showQuote(data);
+      setStatus("Saved quotation opened.");
+    } catch {
+      setSaveError("Could not open this quotation. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveQuote() {
+    if (!canSave || busy) return;
+    setBusy(true);
+    setSaveError("");
+    setStatus("");
+    try {
+      const table = getSupabaseClient().from("advance_order_quotations");
+      const request = savedQuote
+        ? table.update(draft).eq("id", savedQuote.id).eq("updated_at", savedQuote.updatedAt)
+        : table.insert(draft);
+      const { data, error } = await request.select("id, updated_at").maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        setSaveError("This quotation changed since you opened it. Reopen the saved version before updating it.");
+        return;
+      }
+      setSavedQuote({ id: data.id, updatedAt: data.updated_at, signature });
+      setStatus("Quotation saved.");
+      setSavedPage(0);
+      setRefreshSaved((value) => value + 1);
+    } catch {
+      setSaveError("Could not save this quotation. Your changes are still here. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-5 text-slate-900">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-black">Advance Order Quotations</h1>
-        <button type="button" className={primary} disabled={!ready} onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} disabled={busy} onClick={() => {
+            if (!canSwitchQuote()) return;
+            showQuote(null);
+            setStatus("");
+            setSaveError("");
+          }}>New quotation</button>
+          <button type="button" className={primary} disabled={!canSave || busy || !dirty} onClick={saveQuote}><Save size={16} /> Save quotation</button>
+          <button type="button" className={primary} disabled={!ready || busy} onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
+        </div>
       </header>
+      {status && <p role="status" className="text-sm text-emerald-800">{status}</p>}
+      {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
+      <details className={panel}>
+        <summary className="cursor-pointer font-bold">Saved quotations</summary>
+        {listError ? <p role="alert" className="text-sm text-red-700">{listError} <button type="button" className="underline" onClick={() => setRefreshSaved((value) => value + 1)}>Retry</button></p>
+          : !savedList ? <p role="status" className="text-sm text-slate-600">Loading quotations…</p>
+          : savedList.length ? <ul className="divide-y divide-slate-200">
+              {savedList.slice(0, savedPageSize).map((row) => <li key={row.id}>
+                <button type="button" disabled={busy} onClick={() => openQuote(row.id)} className="flex w-full flex-wrap justify-between gap-2 py-2 text-left text-sm hover:underline">
+                  <span className="font-semibold">{row.customer}{row.id === savedQuote?.id && " (open)"}</span>
+                  <span className="text-slate-600">{details([row.branch_name, formatDate(row.order_date)].filter(Boolean))}</span>
+                </button>
+              </li>)}
+            </ul> : <p className="text-sm text-slate-600">No saved quotations.</p>}
+        {(savedPage > 0 || savedList?.length > savedPageSize) && <div className="flex gap-2">
+          <button type="button" className={secondary} disabled={savedPage === 0} onClick={() => { setSavedList(null); setSavedPage(savedPage - 1); }}>Previous</button>
+          <button type="button" className={secondary} disabled={!(savedList?.length > savedPageSize)} onClick={() => { setSavedList(null); setSavedPage(savedPage + 1); }}>Next</button>
+        </div>}
+      </details>
+      <fieldset disabled={busy} className="min-w-0">
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <section className={panel} aria-labelledby="quote-details">
             <h2 id="quote-details" className="text-base font-bold">Order details</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-medium">Customer / company<input className={field} value={customer} maxLength={120} onChange={(event) => setCustomer(event.target.value)} /></label>
-              <label className="text-sm font-medium">Branch<select className={field} value={storeId} disabled={lines.length > 0} onChange={(event) => { setStoreId(event.target.value); setItemId(""); }}>
+              <label className="text-sm font-medium">Branch<select className={field} value={storeId} disabled={lines.length > 0 || !catalog} onChange={(event) => { setStoreId(event.target.value); setSavedBranchName(""); setItemId(""); }}>
                 <option value="">Select branch</option>
+                {storeId && !branch && branchName && <option value={storeId}>{branchName}</option>}
                 {catalog?.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
               </select></label>
               <label className="text-sm font-medium">Order date<input className={field} type="date" value={orderDate} onChange={(event) => setOrderDate(event.target.value)} /></label>
@@ -214,6 +348,7 @@ export default function QuotationsPage() {
           {!ready && <p className="text-sm text-slate-600">Enter a customer, branch, order date, and at least one item with a valid quantity to print.</p>}
         </div>
       </div>
+      </fieldset>
       {ready && createPortal(<div className={styles.print}><Quote {...quote} /></div>, document.body)}
     </div>
   );
