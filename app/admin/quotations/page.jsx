@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Plus, Printer, Trash2 } from "lucide-react";
+import { branchMenuAvailability } from "@/lib/menuAvailability.mjs";
+import { isPromoMenuItem } from "@/lib/menuPromos";
+import { isOptionGroupVisibleOn } from "@/lib/menuVisibility";
+import styles from "./quotation.module.css";
+
+const panel = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+const peso = (cents) => money.format(cents / 100);
+const cents = (value) => Math.round((Number(value) || 0) * 100);
+const key = (name) => String(name || "").trim().toLowerCase();
+const details = (names) => names.join(" · ");
+const dateFormat = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
+
+function formatDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);
+}
+
+function ItemEditor({ item, catalog, storeId, onAdd }) {
+  const [selection, setSelection] = useState({});
+  const [quantity, setQuantity] = useState("1");
+  const groupRules = catalog.optionGroupStoreAvailability.filter((row) => String(row.store_id) === storeId);
+  const optionRules = catalog.optionSelectionStoreAvailability.filter((row) => String(row.store_id) === storeId);
+  const groups = (item.variants || []).flatMap((group, index) => {
+    const groupKey = key(group.name || group.groupName || group.label || group.id);
+    const rule = groupRules.find((row) => (row.group_key || key(row.group_name)) === groupKey);
+    const effectiveGroup = rule ? { ...group, isAvailable: rule.is_available, is_available: rule.is_available } : group;
+    if (!isOptionGroupVisibleOn(effectiveGroup, "customer")) return [];
+    const options = (group.options || []).filter((option) => {
+      const optionKey = key(option.name || option.label || option.id || option.value);
+      const override = optionRules.find((row) => (row.group_key || key(row.group_name)) === groupKey
+        && (row.option_key || key(row.option_name)) === optionKey);
+      return override ? override.is_available !== false : option.isAvailable !== false && option.is_available !== false;
+    });
+    return [{ ...group, index, options }];
+  });
+  const selected = groups.flatMap((group) => (selection[group.index] || []).map((index) => group.options[index]));
+  const unit = cents(item.price) + selected.reduce((sum, option) => sum + cents(option.price), 0);
+  const valid = Number.isInteger(Number(quantity)) && Number(quantity) >= 1 && Number(quantity) <= 9999
+    && groups.every((group) => !group.isRequired || selection[group.index]?.length);
+
+  return (
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      if (!valid) return;
+      onAdd({ id: crypto.randomUUID(), name: item.name, options: selected.map((option) => option.name), unit, quantity });
+    }}>
+      {groups.map((group) => {
+        const chosen = selection[group.index] || [];
+        const max = Math.floor(Number(group.maxSelection ?? group.max_selection ?? group.maxSelections ?? group.max_selections));
+        return (
+          <fieldset key={group.index} className="space-y-2 rounded-xl border border-slate-200 px-3 pb-3">
+            <legend className="px-1 text-sm font-semibold">{group.name}{group.isRequired ? " (required)" : ""}</legend>
+            {!group.options.length && <p className="text-sm text-slate-600">No available options.</p>}
+            {group.options.map((option, index) => (
+              <label key={index} className="flex items-center gap-2 text-sm">
+                <input type={group.isMultiSelect || !group.isRequired ? "checkbox" : "radio"}
+                  name={`group-${group.index}`} checked={chosen.includes(index)}
+                  disabled={group.isMultiSelect && max > 0 && chosen.length >= max && !chosen.includes(index)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    const next = checked ? (group.isMultiSelect ? [...chosen, index] : [index]) : chosen.filter((entry) => entry !== index);
+                    setSelection({ ...selection, [group.index]: next });
+                  }} />
+                <span>{option.name}{cents(option.price) !== 0 && ` (${peso(cents(option.price))})`}</span>
+              </label>
+            ))}
+          </fieldset>
+        );
+      })}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="w-24 text-sm font-medium">Quantity<input className={field} type="number" min="1" max="9999" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+        <button className={primary} disabled={!valid}><Plus size={16} /> Add item · {peso(unit)} each</button>
+      </div>
+    </form>
+  );
+}
+
+function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, total }) {
+  return (
+    <article className={styles.quote} aria-label="Customer quotation preview">
+      <header>
+        <p>JUJA BREW & BITES</p>
+        <h2>Advance Order Quotation</h2>
+      </header>
+      <dl>
+        <div><dt>Prepared for</dt><dd>{customer.trim() || "—"}</dd></div>
+        <div><dt>Branch</dt><dd>{branch || "—"}</dd></div>
+        <div><dt>Order date</dt><dd>{formatDate(orderDate) || "—"}{orderTime && ` · ${orderTime} PHT`}</dd></div>
+        <div><dt>Fulfillment</dt><dd>{fulfillment}</dd></div>
+      </dl>
+      {lines.length ? (
+        <table>
+          <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Amount</th></tr></thead>
+          <tbody>{lines.map((line) => (
+            <tr key={line.id}>
+              <th scope="row">{line.name}{line.options.length > 0 && <small>{details(line.options)}</small>}</th>
+              <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>{peso(line.unit * line.quantity)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ) : <p>Add menu items to see them here.</p>}
+      <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
+      {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
+      <footer>Subject to availability and confirmation by JUJA Brew & Bites.</footer>
+    </article>
+  );
+}
+
+export default function QuotationsPage() {
+  const [catalog, setCatalog] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [customer, setCustomer] = useState("");
+  const [storeId, setStoreId] = useState("");
+  const [orderDate, setOrderDate] = useState("");
+  const [orderTime, setOrderTime] = useState("");
+  const [fulfillment, setFulfillment] = useState("Pickup");
+  const [notes, setNotes] = useState("");
+  const [search, setSearch] = useState("");
+  const [itemId, setItemId] = useState("");
+  const [lines, setLines] = useState([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/menu-data?mode=customer", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Unable to load the menu and branches.");
+        return response.json();
+      })
+      .then(setCatalog)
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError("Unable to load the menu and branches.");
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const branch = catalog?.stores.find((store) => String(store.id) === storeId);
+  const carried = branch && branchMenuAvailability(storeId, catalog.categories, catalog.itemStoreAvailability, catalog.categoryStoreAvailability);
+  const menu = carried ? catalog.items.filter((item) => item.is_available !== false && !isPromoMenuItem(item) && carried(item)) : [];
+  const matching = menu.filter((item) => key(`${item.name} ${item.category || ""}`).includes(key(search)));
+  const item = matching.find((entry) => String(entry.id) === itemId);
+  const total = lines.reduce((sum, line) => sum + line.unit * Number(line.quantity), 0);
+  const ready = Boolean(customer.trim() && branch && formatDate(orderDate) && lines.length
+    && lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999));
+  const quote = { customer, branch: branch?.name, orderDate, orderTime, fulfillment, lines, notes, total };
+
+  return (
+    <div className="space-y-5 text-slate-900">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-black">Advance Order Quotations</h1>
+        <button type="button" className={primary} disabled={!ready} onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
+      </header>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <section className={panel} aria-labelledby="quote-details">
+            <h2 id="quote-details" className="text-base font-bold">Order details</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium">Customer / company<input className={field} value={customer} maxLength={120} onChange={(event) => setCustomer(event.target.value)} /></label>
+              <label className="text-sm font-medium">Branch<select className={field} value={storeId} disabled={lines.length > 0} onChange={(event) => { setStoreId(event.target.value); setItemId(""); }}>
+                <option value="">Select branch</option>
+                {catalog?.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+              </select></label>
+              <label className="text-sm font-medium">Order date<input className={field} type="date" value={orderDate} onChange={(event) => setOrderDate(event.target.value)} /></label>
+              <label className="text-sm font-medium">Order time (optional)<input className={field} type="time" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} /></label>
+              <label className="text-sm font-medium">Fulfillment<select className={field} value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
+                <option>Pickup</option><option>Delivery</option><option>Dine-in</option><option>Function room</option>
+              </select></label>
+            </div>
+            {lines.length > 0 && <p className="text-xs text-slate-600">Remove the quoted items to change the branch.</p>}
+            <label className="block text-sm font-medium">Customer-facing notes<textarea className={field} rows={2} maxLength={1500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+          </section>
+
+          <section className={panel} aria-labelledby="quote-add">
+            <h2 id="quote-add" className="text-base font-bold">Add menu items</h2>
+            {loadError ? <div role="alert" className="text-sm text-red-700">{loadError} <button type="button" className="font-semibold underline" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Retry</button></div>
+              : !catalog ? <p role="status" className="text-sm text-slate-600">Loading menu…</p>
+              : !catalog.stores.length ? <p className="text-sm text-slate-600">No active branches are available.</p>
+              : !branch ? <p className="text-sm text-slate-600">Choose a branch to see its menu.</p>
+              : <>
+                  <label className="block text-sm font-medium">Search menu<input className={field} value={search} onChange={(event) => { setSearch(event.target.value); setItemId(""); }} placeholder="Item name or category" /></label>
+                  <label className="block text-sm font-medium">Menu item<select className={field} value={itemId} onChange={(event) => setItemId(event.target.value)}>
+                    <option value="">{matching.length ? "Select item" : "No matching menu items"}</option>
+                    {matching.map((entry) => <option key={entry.id} value={entry.id}>{details([entry.name, entry.category].filter(Boolean))}</option>)}
+                  </select></label>
+                  {item && <ItemEditor key={`${storeId}:${itemId}`} item={item} storeId={storeId} catalog={catalog} onAdd={(line) => { setLines((current) => [...current, line]); setItemId(""); }} />}
+                </>}
+          </section>
+
+          {lines.length > 0 && <section className={panel} aria-labelledby="quote-lines">
+            <h2 id="quote-lines" className="text-base font-bold">Quoted items</h2>
+            <ul className="divide-y divide-slate-200">
+              {lines.map((line) => <li key={line.id} className="flex items-center gap-3 py-2 text-sm">
+                <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{line.name}</p>{line.options.length > 0 && <p className="text-slate-600">{details(line.options)}</p>}<p>{peso(line.unit)} each</p></div>
+                <input aria-label={`Quantity for ${line.name}`} className={`${field} max-w-20`} type="number" min="1" max="9999" value={line.quantity} onChange={(event) => {
+                  const quantity = event.target.value;
+                  setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantity } : entry));
+                }} />
+                <button type="button" className="rounded-lg p-2 text-red-700 hover:bg-red-50" aria-label={`Remove ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}><Trash2 size={16} /></button>
+              </li>)}
+            </ul>
+          </section>}
+        </div>
+        <div className="min-w-0 space-y-2">
+          <Quote {...quote} />
+          {!ready && <p className="text-sm text-slate-600">Enter a customer, branch, order date, and at least one item with a valid quantity to print.</p>}
+        </div>
+      </div>
+      {ready && createPortal(<div className={styles.print}><Quote {...quote} /></div>, document.body)}
+    </div>
+  );
+}

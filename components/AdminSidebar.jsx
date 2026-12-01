@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   DollarSign,
+  FileText,
   Gift,
   Home,
   MessageCircle,
@@ -52,6 +53,7 @@ export default function AdminSidebar({
       items: [
         { name: "Dashboard", path: "/admin", icon: Home },
         { name: "Bookings", path: "/admin/bookings", icon: CalendarCheck },
+        { name: "Quotations", path: "/admin/quotations", icon: FileText },
         { name: "POS Audit Logs", path: "/admin/void-logs", icon: ShieldAlert },
         {
           name: "POS Admin",
