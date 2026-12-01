@@ -37,7 +37,7 @@ function ItemEditor({ item, catalog, storeId, onAdd }) {
     const groupKey = key(group.name || group.groupName || group.label || group.id);
     const rule = groupRules.find((row) => (row.group_key || key(row.group_name)) === groupKey);
     const effectiveGroup = rule ? { ...group, isAvailable: rule.is_available, is_available: rule.is_available } : group;
-    if (!isOptionGroupVisibleOn(effectiveGroup, "customer")) return [];
+    if (!isOptionGroupVisibleOn(effectiveGroup, "quotation")) return [];
     const options = (group.options || []).filter((option) => {
       const optionKey = key(option.name || option.label || option.id || option.value);
       const override = optionRules.find((row) => (row.group_key || key(row.group_name)) === groupKey
@@ -144,7 +144,14 @@ export default function QuotationsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/menu-data?mode=customer", { signal: controller.signal })
+    getSupabaseClient().auth.getSession()
+      .then(({ data, error }) => {
+        if (error || !data.session?.access_token) throw new Error("Admin sign-in required.");
+        return fetch("/api/menu-data?mode=quotation", {
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+          signal: controller.signal,
+        });
+      })
       .then((response) => {
         if (!response.ok) throw new Error("Unable to load the menu and branches.");
         return response.json();

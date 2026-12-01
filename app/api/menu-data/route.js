@@ -39,12 +39,12 @@ async function getRequesterAccessToken() {
   return String(headerStore.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
 }
 
-async function requesterCanSeeTestStores(accessToken) {
-  if (!accessToken) return false;
+async function getRequesterRole(accessToken) {
+  if (!accessToken) return "";
 
   const supabase = getPublicClient(accessToken);
   const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
-  if (userError || !userData?.user?.id) return false;
+  if (userError || !userData?.user?.id) return "";
 
   const profileClient = getAdminClient() || supabase;
   const { data: profile } = await profileClient
@@ -53,11 +53,14 @@ async function requesterCanSeeTestStores(accessToken) {
     .eq("id", userData.user.id)
     .maybeSingle();
 
-  return String(profile?.role || "").toLowerCase() === "super_admin";
+  return String(profile?.role || "").toLowerCase();
 }
 
 async function loadMenuData(mode, { includeTestStores = false, accessToken = "" } = {}) {
-  const supabase = includeTestStores ? (getAdminClient() || getPublicClient(accessToken)) : getPublicClient();
+  const isQuotation = mode === "quotation";
+  const supabase = includeTestStores || isQuotation
+    ? (getAdminClient() || getPublicClient(accessToken))
+    : getPublicClient();
   const isCustomer = mode === "customer";
 
   const itemQuery = supabase
@@ -73,7 +76,7 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
 
 
 
-  const promises = isCustomer
+  const promises = isCustomer || isQuotation
     ? [
         itemQuery,
         categoryQuery,
@@ -83,7 +86,7 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
           .eq("is_active", true)
           .order("name"),
         supabase.from("menu_item_store_availability").select("item_id, store_id, is_available"),
-        supabase.from("menu_item_store_stock").select("item_id, store_id, is_available"),
+        isCustomer ? supabase.from("menu_item_store_stock").select("item_id, store_id, is_available") : null,
         supabase.from("menu_category_store_availability").select("category_id, store_id, is_available"),
         supabase.from("option_group_store_availability").select("store_id, group_key, group_name, is_available"),
         supabase.from("option_selection_store_availability").select("store_id, group_key, option_key, group_name, option_name, is_available"),
@@ -115,9 +118,17 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
 export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
-    const mode = searchParams.get("mode") === "customer" ? "customer" : "public";
+    const requestedMode = searchParams.get("mode");
+    const mode = requestedMode === "customer" || requestedMode === "quotation" ? requestedMode : "public";
     const accessToken = await getRequesterAccessToken();
-    const includeTestStores = mode === "customer" && await requesterCanSeeTestStores(accessToken);
+    const role = mode === "public" ? "" : await getRequesterRole(accessToken);
+    if (mode === "quotation" && !["admin", "super_admin"].includes(role.replace(/-/g, "_"))) {
+      return Response.json({ error: "Admin access required." }, {
+        status: accessToken ? 403 : 401,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    const includeTestStores = mode === "customer" && role === "super_admin";
     const data = await loadMenuData(mode, { includeTestStores, accessToken });
 
     return Response.json(data, {
