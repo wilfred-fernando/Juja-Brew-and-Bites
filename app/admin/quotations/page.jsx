@@ -92,8 +92,8 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
       <header>
-        <Image className={styles.logo} src="/images/quotation-logo.png" width={1100} height={262} alt="JUJA Brew & Bites" unoptimized loading="eager" />
         <h2>Advance Order Quotation</h2>
+        <Image className={styles.logo} src="/images/quotation-logo.png" width={1100} height={262} alt="JUJA Brew & Bites" unoptimized loading="eager" />
       </header>
       <dl>
         <div><dt>Prepared for</dt><dd>{customer.trim() || "—"}</dd></div>

@@ -9,15 +9,19 @@
 }
 
 .quote header {
+  align-items: center;
   border-bottom: 2px solid #0f172a;
+  display: flex;
+  gap: .75rem;
+  justify-content: space-between;
   padding-bottom: 1rem;
 }
 
 .logo {
   display: block;
+  flex: none;
   height: auto;
-  margin-bottom: .75rem;
-  width: min(100%, 19rem);
+  width: min(36%, 10rem);
 }
 
 .quote dt {
