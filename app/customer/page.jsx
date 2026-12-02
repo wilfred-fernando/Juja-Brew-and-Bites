@@ -388,9 +388,11 @@ function parseStoreTime(value, fallback) {
 
 function getStoreOrderHours(store) {
   const storeName = String(store?.name || "").toLowerCase();
-  const defaultClose = storeName.includes("pasong") ? "24:00" : "22:00";
+  const isDiliman = storeName.includes("diliman") || store?.id === "e916bee8-3770-4650-9b46-d2e7d3ad49e6";
+  const defaultOpen = isDiliman ? "09:00" : "10:00";
+  const defaultClose = storeName.includes("pasong") ? "24:00" : isDiliman ? "21:00" : "22:00";
   return {
-    open: parseStoreTime(store?.open_time || store?.opening_time || store?.store_open_time, "10:00"),
+    open: parseStoreTime(store?.open_time || store?.opening_time || store?.store_open_time, defaultOpen),
     close: parseStoreTime(store?.close_time || store?.closing_time || store?.store_close_time, defaultClose),
   };
 }
@@ -562,7 +564,7 @@ function HomeTab({ member, user, setTab, onOpenGiftCertificates }) {
       address: "8 Visayas Ave., Diliman, QC",
       phone: "0961-6320909",
       hoursLabel: "STORE HOURS",
-      hours: ["Mon - Sat: 9AM – 10PM", "Sun: CLOSED"],
+      hours: ["Mon - Sat: 9AM – 9PM", "Sun: CLOSED"],
       room: [],
     },
   };

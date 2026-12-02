@@ -49,7 +49,7 @@ export function PublicFooter() {
           <div className="space-y-1 text-slate-400 leading-relaxed">
             <p>📍 8 Visayas Ave., Diliman, QC</p>
             <p>📞 0961-6320909</p>
-            <p className="text-slate-500 text-[11px]">Mon-Sat: 9AM–10PM · Sun: CLOSED</p>
+            <p className="text-slate-500 text-[11px]">Mon-Sat: 9AM–9PM · Sun: CLOSED</p>
           </div>
         </div>
       </div>
