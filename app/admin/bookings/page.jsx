@@ -175,6 +175,7 @@ function niceStatus(status) {
 }
 
 function manualBookingCreator(booking) {
+  if (booking?.created_via === "messenger") return { name: "JujaBot", email: "", source: "MESSENGER" };
   if (!booking?.created_by_user_id) return null;
   return {
     name: booking.created_by_name || "Staff account",
@@ -596,7 +597,8 @@ export default function AdminBookingsDashboard() {
           booking.status === "cancellation_requested" ||
           (booking.status === "pending" && (
             booking.payment_status === "submitted" ||
-            booking.payment_status === "cash_pending"
+            booking.payment_status === "cash_pending" ||
+            (booking.created_via === "messenger" && booking.payment_status === "waiting_for_payment")
           ))
         );
       })
@@ -846,7 +848,9 @@ export default function AdminBookingsDashboard() {
         }
 
         if (type === "approve") {
-          const result = await approveBookingAndSendConfirmation(booking.id);
+          const result = await approveBookingAndSendConfirmation(booking.id, {
+            messengerPaymentMethod: actionModal?.messengerPaymentMethod,
+          });
           const confirmedPayload = result.booking || { status: "confirmed", payment_status: "approved" };
           setBookings((prev) =>
             prev.map((x) => (x.id === booking.id ? { ...x, ...confirmedPayload } : x))
@@ -1124,7 +1128,8 @@ export default function AdminBookingsDashboard() {
           booking.status === "cancellation_requested" ||
           (booking.status === "pending" && (
             booking.payment_status === "submitted" ||
-            booking.payment_status === "cash_pending"
+            booking.payment_status === "cash_pending" ||
+            (booking.created_via === "messenger" && booking.payment_status === "waiting_for_payment")
           ))
       ).length,
       guests: bookingsInWeek.reduce((sum, booking) => sum + Number(booking.guest_count || 0), 0),
@@ -1953,6 +1958,19 @@ export default function AdminBookingsDashboard() {
               {actionModal.booking ? "this booking" : "the selected bookings"}?
             </p>
 
+            {actionModal.type === "approve" && actionModal.booking?.created_via === "messenger" && (
+              <label className="mb-4 block text-sm text-slate-700">
+                Select the payment method after verifying receipt of the reservation fee.
+                <select className="mt-2 block w-full rounded-lg border border-slate-200 px-3 py-2"
+                  value={actionModal.messengerPaymentMethod || ""}
+                  onChange={(event) => setActionModal((current) => ({ ...current, messengerPaymentMethod: event.target.value }))}
+                  disabled={actionLoading}>
+                  <option value="">Select verified payment method</option>
+                  <option value="Cash">Cash received</option>
+                  <option value="QRPH">QRPH payment verified</option>
+                </select>
+              </label>
+            )}
             {showCancellationGcChoice && <div className="mb-4">
               <label htmlFor="cancellation-gc-choice" className="mb-2 block text-xs font-semibold text-slate-700">Reservation fee after cancellation</label>
               <select id="cancellation-gc-choice" value={actionModal.gcChoice || ""} disabled={actionLoading}
@@ -1984,7 +2002,8 @@ export default function AdminBookingsDashboard() {
               </button>
 
               <button
-                disabled={actionLoading || cancellationGcChoiceMissing}
+                disabled={actionLoading || cancellationGcChoiceMissing ||
+                  (actionModal.type === "approve" && actionModal.booking?.created_via === "messenger" && !actionModal.messengerPaymentMethod)}
                 onClick={() => {
                   if (cancellationGcChoiceMissing) return;
                   if (actionModal.type === "cancel") return runStatusUpdate("cancel", actionModal.booking);

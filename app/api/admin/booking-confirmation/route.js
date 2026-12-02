@@ -75,7 +75,7 @@ export async function POST(req) {
     const guard = await requireAdmin(admin);
     if (!guard.allowed) return Response.json({ error: guard.error }, { status: guard.status });
 
-    const { bookingId, action = "approve", updates = {}, adminNote = "" } = await req.json();
+    const { bookingId, action = "approve", updates = {}, adminNote = "", messengerPaymentMethod } = await req.json();
     if (!bookingId) return Response.json({ error: "Booking ID is required." }, { status: 400 });
     if (!["approve", "adjust", "reject"].includes(action)) {
       return Response.json({ error: "Unsupported booking approval action." }, { status: 400 });
@@ -93,6 +93,14 @@ export async function POST(req) {
     }
     if (booking.status !== "pending") {
       return Response.json({ error: "Only pending bookings can be approved." }, { status: 409 });
+    }
+    const isMessengerApproval = booking.created_via === "messenger" && action !== "reject";
+    if (isMessengerApproval && !["Cash", "QRPH"].includes(messengerPaymentMethod)) {
+      return Response.json({ error: "Verify the reservation fee and select Cash or QRPH before approving." }, { status: 400 });
+    }
+    if (isMessengerApproval && booking.payment_status === "waiting_for_payment" &&
+        Date.now() - Date.parse(booking.created_at) >= 24 * 60 * 60 * 1000) {
+      return Response.json({ error: "This Messenger booking hold has expired." }, { status: 409 });
     }
     const isUpdateRequest = booking.update_request_status === "pending";
     if (action === "adjust" && !isUpdateRequest) {
@@ -194,6 +202,7 @@ export async function POST(req) {
       ...adjustedFields,
       status: "confirmed",
       payment_status: "approved",
+      ...(isMessengerApproval ? { payment_method: messengerPaymentMethod } : {}),
       ...(isUpdateRequest
         ? {
             update_request_status: action === "adjust" ? "adjusted" : "approved",
