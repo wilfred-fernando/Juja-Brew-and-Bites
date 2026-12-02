@@ -35,7 +35,13 @@ async function verifyConversation() {
   async function send(text = "", payload = "") {
     const input = { pageId: "page", psid: "customer", text, payload };
     const turn = await getMessengerBookingTurn(admin, input);
-    return turn && advanceMessengerBooking(admin, input, turn);
+    const message = turn && await advanceMessengerBooking(admin, input, turn);
+    for (const reply of message?.quick_replies || []) {
+      assert.equal(reply.content_type, "text");
+      assert.ok(reply.title.length > 0 && reply.title.length <= 20);
+      assert.ok(reply.payload.startsWith("JUJA_BOOK:"));
+    }
+    return message;
   }
   assert.equal(await send("Do you serve coffee?"), null);
   const offer = await send("I want to book the function room");
@@ -98,7 +104,9 @@ async function verify() {
     await query("begin");
     await query("set local lock_timeout = '5s'");
     const migration = readFileSync("supabase/migrations/20261202130000_messenger_booking_requests.sql", "utf8");
-    await query(migration.replace(/^begin;\s*/i, "").replace(/commit;\s*$/i, ""));
+    if (!process.argv.includes("--installed")) {
+      await query(migration.replace(/^begin;\s*/i, "").replace(/commit;\s*$/i, ""));
+    }
     assert.equal((await one("select has_function_privilege('authenticated', 'public.submit_messenger_booking(text,text,uuid)', 'EXECUTE') allowed")).allowed, false);
     assert.equal((await one("select has_function_privilege('service_role', 'public.submit_messenger_booking(text,text,uuid)', 'EXECUTE') allowed")).allowed, true);
     const unconfirmed = await draft("consent");
