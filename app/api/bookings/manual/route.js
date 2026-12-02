@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { confirmationHtml } from "@/lib/bookings/confirmationEmail";
-import { notificationRecipient, sendNotificationEmail } from "@/lib/email/notifications";
-import { cashierBookingAdminHtml } from "@/lib/bookings/cashierReviewEmails";
+import { sendNotificationEmail } from "@/lib/email/notifications";
+import { sendBookingReviewEmail } from "@/lib/bookings/cashierReviewEmails";
 
 export const runtime = "nodejs";
 
@@ -48,11 +48,7 @@ export async function POST(request) {
     if (isCashier) {
       let notification;
       try {
-        notification = await sendNotificationEmail({
-          to: notificationRecipient(),
-          subject: `Cashier Booking Awaiting Approval - ${booking.customer_name || booking.reference_code}`,
-          html: cashierBookingAdminHtml(booking),
-        });
+        notification = await sendBookingReviewEmail(booking);
       } catch (error) {
         console.error("Cashier booking admin notification failed:", error);
         notification = { sent: false, publicError: "Admin notification could not be sent." };
