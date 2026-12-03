@@ -2,12 +2,13 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import AuthTurnstile, { isTurnstileEnabled } from "@/components/AuthTurnstile";
 import CustomerApkUpdatePrompt from "@/components/CustomerApkUpdatePrompt";
 import PasswordField from "@/components/PasswordField";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { getStableSession } from "@/lib/supabase/session";
+import { normalizeCustomerEmail, customerSignupOutcome, customerAuthError } from "@/lib/supabase/customerAuth";
 
 const supabase = getSupabaseClient();
 
@@ -34,11 +35,11 @@ function isEmailConfirmed(user) {
 
 export default function Login() {
   const pathname = usePathname();
-  const router = useRouter();
 
   const [mode, setMode] = useState("signin");
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", birthday: "", contactNumber: "", password: "" });
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -89,6 +90,7 @@ export default function Login() {
     setLoading(true);
 
       try {
+        const email = normalizeCustomerEmail(form.email);
         if (mode === "signup") {
         const firstName = form.firstName.trim();
         const lastName = form.lastName.trim();
@@ -104,9 +106,11 @@ export default function Login() {
         if (!privacyAccepted) {
           throw new Error("Please review and accept the Data Privacy consent before creating your account.");
         }
+        if (form.password.length < 8) throw new Error("Password must be at least 8 characters.");
+        if (form.password !== confirmPassword) throw new Error("Passwords do not match. Please enter the same password in both fields.");
 
-        const { error: authError } = await supabase.auth.signUp({
-          email: form.email,
+        const { data: signupData, error: authError } = await supabase.auth.signUp({
+          email,
           password: form.password,
           options: {
             captchaToken: token,
@@ -126,9 +130,17 @@ export default function Login() {
 
         if (authError) throw authError;
 
-        setSuccess("Account created. Please verify your email, then complete your loyalty account setup.");
+        const outcome = customerSignupOutcome(signupData);
+        if (outcome === "signed-in") {
+          window.location.replace(customerReturnPath());
+          return;
+        }
+        setSuccess(outcome === "existing-or-hidden"
+          ? "If this email is already registered, sign in with your original password or use Forgot password. Signing up again does not change it. Otherwise, check your inbox for a verification email."
+          : "Check your inbox and spam folder for the verification email. After confirming, sign in with the password you just created. If this email already has an account, signing up again does not change its password.");
         setMode("signin");
-        setForm({ firstName: "", lastName: "", email: form.email, birthday: "", contactNumber: "", password: "" });
+        setForm({ firstName: "", lastName: "", email, birthday: "", contactNumber: "", password: "" });
+        setConfirmPassword("");
         setPrivacyAccepted(false);
         setCaptchaToken("");
         setCaptchaResetKey((key) => key + 1);
@@ -137,7 +149,7 @@ export default function Login() {
       }
 
       const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: form.email,
+        email,
         password: form.password,
         options: { captchaToken: token },
       });
@@ -159,7 +171,7 @@ export default function Login() {
         window.location.replace(customerReturnPath());
       }
     } catch (err) {
-      setError(err.message || (mode === "signup" ? "Unable to create account." : "Invalid credentials."));
+      setError(customerAuthError(err));
       setCaptchaToken("");
       setCaptchaResetKey((key) => key + 1);
       setLoading(false);
@@ -327,10 +339,24 @@ export default function Login() {
                 />
               </div>
 
+              {mode === "signup" && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Confirm Password</label>
+                  <PasswordField
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Enter your password again"
+                    className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none focus:border-sky-500/30 transition-all text-slate-700"
+                  />
+                  <p className="mt-2 text-xs text-slate-500">Use at least 8 characters. You will use this password to sign in.</p>
+                </div>
+              )}
+
               {mode === "signin" && (
                 <div className="text-right">
                   <Link
-                    href="/customer/reset-password"
+                    href={`/customer/reset-password?email=${encodeURIComponent(normalizeCustomerEmail(form.email))}`}
                     className="text-xs font-bold text-[#FC687D] hover:text-rose-500"
                   >
                     Forgot password?

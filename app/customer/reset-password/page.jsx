@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AuthTurnstile, { isTurnstileEnabled } from "@/components/AuthTurnstile";
 import PasswordField from "@/components/PasswordField";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { customerRecoverySession, normalizeCustomerEmail } from "@/lib/supabase/customerAuth";
 
 const supabase = getSupabaseClient();
 
@@ -27,6 +28,7 @@ export default function CustomerResetPasswordPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const recoveryPromise = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -34,29 +36,26 @@ export default function CustomerResetPasswordPage() {
     async function checkSession() {
       try {
         const params = new URLSearchParams(window.location.search);
-        const code = params.get("code");
-        const tokenHash = params.get("token_hash");
-        const type = params.get("type");
-
-        if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeError) throw exchangeError;
-        } else if (tokenHash && type) {
-          const { error: verifyError } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type,
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const emailParam = params.get("email");
+        if (active && emailParam) setEmail(normalizeCustomerEmail(emailParam));
+        if (!recoveryPromise.current) {
+          recoveryPromise.current = customerRecoverySession(supabase, {
+            code: params.get("code"),
+            tokenHash: params.get("token_hash"),
+            type: params.get("type"),
+            error: params.get("error_description") || hash.get("error_description") || params.get("error") || hash.get("error"),
           });
-          if (verifyError) throw verifyError;
         }
-
-        const { data } = await supabase.auth.getSession();
+        await recoveryPromise.current;
         if (active) {
-          setHasRecoverySession(Boolean(data?.session));
+          setHasRecoverySession(true);
           setLoading(false);
         }
       } catch (err) {
         if (active) {
-          setError(err?.message || "Password reset link is invalid or expired.");
+          const hasLink = window.location.search.includes("code=") || window.location.search.includes("token_hash=") || window.location.hash;
+          if (hasLink) setError(err?.message || "Password reset link is invalid or expired.");
           setHasRecoverySession(false);
           setLoading(false);
         }
@@ -64,7 +63,8 @@ export default function CustomerResetPasswordPage() {
     }
 
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
+      if (event === "PASSWORD_RECOVERY") {
+        setError("");
         setHasRecoverySession(true);
         setLoading(false);
       }
@@ -91,23 +91,20 @@ export default function CustomerResetPasswordPage() {
 
     setLoading(true);
 
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: customerRedirectUrl(),
-      captchaToken: token,
-    });
-
-    setLoading(false);
-
-    if (resetError) {
-      setError(resetError.message || "Unable to send reset email.");
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizeCustomerEmail(email), {
+        redirectTo: customerRedirectUrl(),
+        captchaToken: token,
+      });
+      if (resetError) throw resetError;
+      setMessage("If this email has an account, check your inbox and spam folder for a password reset link. Open it in this same browser.");
+    } catch (err) {
+      setError(err?.message || "Unable to send reset email. Please try again.");
+    } finally {
       setCaptchaToken("");
       setCaptchaResetKey((key) => key + 1);
-      return;
+      setLoading(false);
     }
-
-    setMessage("Password reset email sent. Please check your inbox.");
-    setCaptchaToken("");
-    setCaptchaResetKey((key) => key + 1);
   }
 
   async function savePassword(event) {
@@ -126,16 +123,16 @@ export default function CustomerResetPasswordPage() {
     }
 
     setLoading(true);
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    setLoading(false);
-
-    if (updateError) {
-      setError(updateError.message || "Unable to update password.");
-      return;
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) throw updateError;
+      await supabase.auth.signOut();
+      window.location.href = customerPath("/login");
+    } catch (err) {
+      setError(err?.message || "Unable to update password. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    await supabase.auth.signOut();
-    window.location.href = customerPath("/login");
   }
 
   return (
