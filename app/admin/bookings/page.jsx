@@ -6,9 +6,9 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatDate } from "@/lib/dateFormat";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
 import BookingVenueSelect from "@/components/BookingVenueSelect";
-import OutdoorEventBookingForm from "@/components/OutdoorEventBookingForm";
+import OutdoorEventSchedule from "@/components/OutdoorEventSchedule";
 import { BookingCalendar } from "@/components/pos/BookingCalendarModal";
-import { createManualBooking } from "@/lib/bookings/createManualBooking";
+import { createManualBooking, outdoorEventSchedule } from "@/lib/bookings/createManualBooking";
 import { adjustedBookingHours } from "@/lib/bookings/slots.mjs";
 import { isDecemberBooking } from "@/lib/bookings/decemberPolicy.mjs";
 import BookingGiftCertificates from "@/components/BookingGiftCertificates";
@@ -354,7 +354,7 @@ export default function AdminBookingsDashboard() {
   const [editModal, setEditModal] = useState(null);
   const [editLoading, setEditLoading] = useState(false);
   const [manualVenue, setManualVenue] = useState("function_room");
-  const [outdoorSaving, setOutdoorSaving] = useState(false);
+  const outdoorManual = manualVenue === "outdoor_event";
   const [outdoorCalendarAnchor, setOutdoorCalendarAnchor] = useState(null);
   const [calendarVenue, setCalendarVenue] = useState("function_room");
   const [manualModal, setManualModal] = useState(null);
@@ -1041,8 +1041,7 @@ export default function AdminBookingsDashboard() {
       ["Event type", manualModal.event_type],
       ["Contact number", manualModal.contact_number],
       ["Email", manualModal.email],
-      ["Package", manualModal.package_id],
-      ["Date", manualModal.dateISO],
+      ...(!outdoorManual ? [["Package", manualModal.package_id], ["Date", manualModal.dateISO]] : []),
     ];
     const missing = required.find(([, value]) => String(value || "").trim() === "");
     if (missing) {
@@ -1053,19 +1052,27 @@ export default function AdminBookingsDashboard() {
     setManualLoading(true);
     try {
       const extensionHours = clampExtensionHours(manualModal.extension_hours);
-      const startAt = computeDateTime(manualModal.dateISO, Number(manualModal.hour));
-      const endAt = computeEndAt(startAt, extensionHours);
+      const roomStart = computeDateTime(manualModal.dateISO, Number(manualModal.hour));
+      const { start: startAt, end: endAt } = outdoorManual
+        ? outdoorEventSchedule(manualModal)
+        : { start: roomStart, end: computeEndAt(roomStart, extensionHours) };
+      if (outdoorManual && !(startAt > new Date() && endAt > startAt)) {
+        alert("Choose a future start and a later end time.");
+        return;
+      }
       const payload = {
         user_id: manualModal.customer_account?.user_id || null,
         member_id: manualModal.customer_account?.member_id || null,
-        package_id: Number(manualModal.package_id),
+        ...(outdoorManual ? { venue: manualVenue } : {
+          package_id: Number(manualModal.package_id),
+          business_date: manualModal.dateISO,
+          duration_hours: 3,
+          extension_hours: extensionHours,
+        }),
         customer_name: String(manualModal.customer_name || "").trim(),
         event_type: String(manualModal.event_type || "").trim(),
-        business_date: manualModal.dateISO,
         start_at: toManilaOffsetISOString(startAt),
         end_at: toManilaOffsetISOString(endAt),
-        duration_hours: 3,
-        extension_hours: extensionHours,
         guest_count: Number(manualModal.guest_count || 1),
         contact_number: String(manualModal.contact_number || "").trim(),
         email: String(manualModal.email || "").trim(),
@@ -1081,6 +1088,14 @@ export default function AdminBookingsDashboard() {
       };
 
       const result = await createManualBooking(supabase, { ...payload, created_via: "admin" });
+      if (outdoorManual) {
+        const month = manualModal.outdoor_start.slice(0, 7) + "-01";
+        setManualModal(null);
+        setCalendarVenue("outdoor_event");
+        setView("calendar");
+        setOutdoorCalendarAnchor((anchor) => ({ month, key: (anchor?.key ?? 0) + 1 }));
+        return;
+      }
       const data = result.booking;
 
       setManualModal(null);
@@ -2051,23 +2066,15 @@ export default function AdminBookingsDashboard() {
               </div>
               <button
                 className="w-9 h-9 rounded-full bg-slate-50 hover:bg-slate-100 flex items-center justify-center"
-                disabled={manualLoading || outdoorSaving}
+                disabled={manualLoading}
                 onClick={() => setManualModal(null)}
               >
                 ×
               </button>
             </div>
 
-            <BookingVenueSelect value={manualVenue} onChange={setManualVenue} disabled={manualLoading || outdoorSaving} />
-            {manualVenue === "outdoor_event" ? (
-              <OutdoorEventBookingForm onBusyChange={setOutdoorSaving} onCreated={(month) => {
-                setManualModal(null);
-                setCalendarVenue("outdoor_event");
-                setView("calendar");
-                setOutdoorCalendarAnchor((anchor) => ({ month, key: (anchor?.key ?? 0) + 1 }));
-              }} />
-            ) : (
-              <div className="mt-4">
+            <BookingVenueSelect value={manualVenue} onChange={setManualVenue} disabled={manualLoading} />
+            <div className="mt-4">
 <BookingCustomerSelector value={manualModal.customer_account} disabled={manualLoading} onChange={(account) => setManualModal((current) => ({ ...current, customer_account: account, customer_name: account?.name || current.customer_name, email: account?.email || current.email, contact_number: account?.phone || current.contact_number }))} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
@@ -2124,6 +2131,7 @@ export default function AdminBookingsDashboard() {
                 <input
                   type="number"
                   min={0}
+                  step="0.01"
                   value={manualModal.deposit_amount}
                   onChange={(e) => setManualModal((p) => ({ ...p, deposit_amount: Number(e.target.value) }))}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm"
@@ -2150,9 +2158,13 @@ export default function AdminBookingsDashboard() {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm">
                   <option value="pending">Pending</option><option value="approved">Approved</option>
                 </select>
-                <p className="mt-1 text-xs text-slate-500">{manualModal.payment_method === "Waived" ? "Reservation fee is waived." : "Approved confirms money received; a positive confirmed fee creates its receipt in the open branch shift."}</p>
+                <p className="mt-1 text-xs text-slate-500">{manualModal.payment_method === "Waived" ? "Reservation fee is waived." : outdoorManual ? "Approved records that the deposit was received." : "Approved confirms money received; a positive confirmed fee creates its receipt in the open branch shift."}</p>
               </div>
 
+              {outdoorManual ? (
+                <OutdoorEventSchedule booking={manualModal} setBooking={setManualModal} inputClass="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm" />
+              ) : (
+                <>
               <div className="md:col-span-2">
                 <label className="block text-[10px] uppercase tracking-widest text-slate-500 mb-1">Package</label>
                 <select
@@ -2205,6 +2217,8 @@ export default function AdminBookingsDashboard() {
                 />
                 <p className="mt-1.5 text-[10px] leading-relaxed text-amber-700">{packageExtensionPolicyText(manualModal.package_id)}</p>
               </div>
+                </>
+              )}
 
               <div>
                 <label className="block text-[10px] uppercase tracking-widest text-slate-500 mb-1">Status</label>
@@ -2221,8 +2235,13 @@ export default function AdminBookingsDashboard() {
 
             <div className="mt-4 bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-700">
               {(() => {
-                const startAt = computeDateTime(manualModal.dateISO, Number(manualModal.hour));
-                const endAt = computeEndAt(startAt, Number(manualModal.extension_hours || 0));
+                const roomStart = computeDateTime(manualModal.dateISO, Number(manualModal.hour));
+                const { start: startAt, end: endAt } = outdoorManual
+                  ? outdoorEventSchedule(manualModal)
+                  : { start: roomStart, end: computeEndAt(roomStart, Number(manualModal.extension_hours || 0)) };
+                if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime())) {
+                  return <p>Select a start and end time.</p>;
+                }
                 return <p><b>Computed:</b> {bookingDateTime(startAt)} → {bookingDateTime(endAt)}</p>;
               })()}
             </div>
@@ -2243,8 +2262,7 @@ export default function AdminBookingsDashboard() {
                 {manualLoading ? "Saving..." : "Create Booking"}
               </button>
             </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
       )}

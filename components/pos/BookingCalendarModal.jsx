@@ -235,7 +235,15 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, manage
                           <p className="mt-0.5 truncate text-[8px] text-slate-400">{booking.event_type || "Event"}</p>
                           {manageOutdoor && (
                             <>
-                              <p className="mt-1 text-xs text-slate-600">{booking.contact_number}</p>
+                              <p className="mt-1 break-all text-xs text-slate-600">{booking.contact_number}</p>
+                              {booking.email && <p className="break-all text-xs text-slate-600">{booking.email}</p>}
+                              {booking.deposit_amount != null && (
+                                <p className="mt-1 text-xs text-slate-600">
+                                  {Number(booking.deposit_amount).toLocaleString("en-PH", { style: "currency", currency: "PHP" })}
+                                  {" · "}{booking.payment_method}
+                                  {" · "}{booking.payment_status === "approved" ? "Approved" : booking.payment_status === "waived" ? "Waived" : "Pending"}
+                                </p>
+                              )}
                               <div className="mt-1 flex flex-wrap gap-2 text-xs">
                                 {booking.status === "pending" && <button type="button" disabled={updating} className="font-semibold text-emerald-800" onClick={() => updateStatus(booking, "confirmed")}>Confirm</button>}
                                 <button type="button" disabled={updating} className="font-semibold text-red-700" onClick={() => updateStatus(booking, "cancelled")}>Cancel</button>
