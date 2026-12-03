@@ -1,13 +1,13 @@
 "use client";
 
 import BookingVenueSelect from "@/components/BookingVenueSelect";
-import OutdoorEventSchedule from "@/components/OutdoorEventSchedule";
+import OutdoorEventEnd from "@/components/OutdoorEventEnd";
 import BookingCustomerSelector from "@/components/BookingCustomerSelector";
 
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
-import { createManualBooking, outdoorEventSchedule } from "@/lib/bookings/createManualBooking";
+import { createManualBooking, outdoorEventEnd, outdoorScheduleError, OUTDOOR_EVENT_HOURS } from "@/lib/bookings/createManualBooking";
 
 const supabase = getSupabaseClient();
 const START_HOURS = Array.from({ length: 14 }, (_, index) => 10 + index);
@@ -70,6 +70,7 @@ function initialForm() {
 export default function ManualBookingModal({ open, cashierName, onClose, onCreated, onError, onWarning }) {
   const [venue, setVenue] = useState("function_room");
   const outdoor = venue === "outdoor_event";
+  const hourField = outdoor ? "outdoor_hour" : "hour";
   const [form, setForm] = useState(initialForm);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -103,11 +104,11 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
   }, [open]);
 
   const schedule = useMemo(() => {
-    if (outdoor) return outdoorEventSchedule(form);
-    const start = computeDateTime(form.dateISO, form.hour);
+    const start = computeDateTime(form.dateISO, form[hourField] ?? 10);
+    if (outdoor) return { start, end: outdoorEventEnd(form) };
     const end = new Date(start.getTime() + (BASE_BOOKING_MINUTES + Number(form.extension_hours || 0) * 60) * 60000);
     return { start, end };
-  }, [outdoor, form]);
+  }, [outdoor, form, hourField]);
 
   if (!open) return null;
 
@@ -121,8 +122,9 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
     ];
     const missing = required.find(([, value]) => !String(value || "").trim());
     if (missing) return onError?.(`${missing[0]} is required.`);
-    if (outdoor && !(schedule.start > new Date() && schedule.end > schedule.start)) {
-      return onError?.("Choose a future start and a later end time.");
+    if (outdoor) {
+      const error = outdoorScheduleError(schedule.start, schedule.end);
+      if (error) return onError?.(error);
     }
     if (schedule.start < new Date()) return onError?.("Manual bookings must start in the future.");
 
@@ -202,23 +204,21 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
               <option value="Waived">Waived</option>
             </select>
           </Field>
-          {outdoor ? <OutdoorEventSchedule booking={form} setBooking={setForm} inputClass="field" /> : (
-            <>
-          <Field label="Package" wide>
+          {!outdoor && <Field label="Package" wide>
             <select disabled={packageLoading} value={form.package_id} onChange={(e) => setForm((p) => ({ ...p, package_id: Number(e.target.value) }))} className="field">
               <option value="">{packageLoading ? "Loading packages..." : "Select package"}</option>
               {packages.map((item) => <option key={item.id} value={item.id}>{item.name} — ₱{Number(item.rental_fee || 0).toLocaleString("en-PH")}</option>)}
             </select>
-          </Field>
+          </Field>}
           <Field label="Start Date"><input type="date" min={manilaDateISO()} value={form.dateISO} onChange={(e) => setForm((p) => ({ ...p, dateISO: e.target.value }))} className="field" /></Field>
-          <Field label="Start Time (Hourly)"><select value={form.hour} onChange={(e) => setForm((p) => ({ ...p, hour: Number(e.target.value) }))} className="field">{START_HOURS.map((hour) => <option key={hour} value={hour}>{labelHour(hour)}</option>)}</select></Field>
+          <Field label="Start Time (Hourly)"><select value={form[hourField] ?? 10} onChange={(e) => setForm((p) => ({ ...p, [hourField]: Number(e.target.value) }))} className="field">{(outdoor ? OUTDOOR_EVENT_HOURS : START_HOURS).map((hour) => <option key={hour} value={hour}>{labelHour(hour)}</option>)}</select></Field>
+          {outdoor ? <OutdoorEventEnd booking={form} setBooking={setForm} inputClass="field" /> : (
           <Field label="Extension Hours" wide>
             <select value={form.extension_hours} onChange={(e) => setForm((p) => ({ ...p, extension_hours: Number(e.target.value) }))} className="field">
               {Array.from({ length: MAX_EXTENSION_HOURS + 1 }, (_, hours) => <option key={hours} value={hours}>{hours}</option>)}
             </select>
             <span className="mt-1.5 block text-[10px] normal-case leading-relaxed tracking-normal text-amber-700">{packageExtensionPolicyText(form.package_id)}</span>
           </Field>
-            </>
           )}
           <p className="text-xs text-slate-600">Pending Admin approval.{!outdoor && " The customer receives an email after Admin approves or rejects the booking."}</p>
         </div>
