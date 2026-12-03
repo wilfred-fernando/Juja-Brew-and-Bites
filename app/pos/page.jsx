@@ -4393,6 +4393,7 @@ export default function POSPage() {
   const [currentStore, setCurrentStore] = useState(null);
   const [storeOrderingStatusSaving, setStoreOrderingStatusSaving] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [canBackdateBooking, setCanBackdateBooking] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [isMounted, setIsMounted] = useState(false);
   const cashierName = isMounted && typeof window !== "undefined" ? (localStorage.getItem("cashier_name") || "Operator") : "Operator";
@@ -6259,6 +6260,7 @@ export default function POSPage() {
         return;
       }
       setCurrentUserId(session.user.id);
+      setCanBackdateBooking(role === "super_admin");
       setSavedTickets([]);
       setOriginalTicketId(null);
       localStorage.setItem("pos_store_id", activeStoreId);
@@ -10641,6 +10643,7 @@ export default function POSPage() {
       </div>, document.body)}
       <ManualBookingModal
         open={manualBookingOpen}
+        canBackdate={canBackdateBooking}
         cashierName={cashierName}
         onClose={() => setManualBookingOpen(false)}
         onCreated={(booking) =>

@@ -67,7 +67,7 @@ function initialForm() {
   };
 }
 
-export default function ManualBookingModal({ open, cashierName, onClose, onCreated, onError, onWarning }) {
+export default function ManualBookingModal({ open, canBackdate, cashierName, onClose, onCreated, onError, onWarning }) {
   const [venue, setVenue] = useState("function_room");
   const outdoor = venue === "outdoor_event";
   const hourField = outdoor ? "outdoor_hour" : "hour";
@@ -123,10 +123,10 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
     const missing = required.find(([, value]) => !String(value || "").trim());
     if (missing) return onError?.(`${missing[0]} is required.`);
     if (outdoor) {
-      const error = outdoorScheduleError(schedule.start, schedule.end);
+      const error = outdoorScheduleError(schedule.start, schedule.end, { allowPast: canBackdate });
       if (error) return onError?.(error);
     }
-    if (schedule.start < new Date()) return onError?.("Manual bookings must start in the future.");
+    if (!canBackdate && schedule.start <= new Date()) return onError?.("Manual bookings must start in the future.");
 
     setLoading(true);
     try {
@@ -210,7 +210,7 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
               {packages.map((item) => <option key={item.id} value={item.id}>{item.name} — ₱{Number(item.rental_fee || 0).toLocaleString("en-PH")}</option>)}
             </select>
           </Field>}
-          <Field label={outdoor ? "Booking Date" : "Start Date"}><input type="date" min={manilaDateISO()} value={form.dateISO} onChange={(e) => setForm((p) => ({ ...p, dateISO: e.target.value }))} className="field" /></Field>
+          <Field label={outdoor ? "Booking Date" : "Start Date"}><input type="date" min={canBackdate ? undefined : manilaDateISO()} value={form.dateISO} onChange={(e) => setForm((p) => ({ ...p, dateISO: e.target.value }))} className="field" /></Field>
           <Field label="Start Time (Hourly)"><select value={form[hourField] ?? 10} onChange={(e) => setForm((p) => ({ ...p, [hourField]: Number(e.target.value), ...(outdoor ? { outdoor_end_hour: null } : {}) }))} className="field">{(outdoor ? OUTDOOR_EVENT_START_HOURS : START_HOURS).map((hour) => <option key={hour} value={hour}>{labelHour(hour)}</option>)}</select></Field>
           {outdoor ? <OutdoorEventEnd booking={form} setBooking={setForm} inputClass="field" /> : (
           <Field label="Extension Hours" wide>

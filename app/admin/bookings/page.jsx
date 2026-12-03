@@ -1012,11 +1012,14 @@ export default function AdminBookingsDashboard() {
       const startAt = computeDateTime(manualModal.dateISO, Number(manualModal[manualHourField] ?? OPERATING_START_HOUR));
       const endAt = outdoorManual ? outdoorEventEnd(manualModal) : computeEndAt(startAt, extensionHours);
       if (outdoorManual) {
-        const error = outdoorScheduleError(startAt, endAt);
+        const error = outdoorScheduleError(startAt, endAt, { allowPast: isSuperAdmin });
         if (error) {
           alert(error);
           return;
         }
+      } else if (!isSuperAdmin && startAt <= new Date()) {
+        alert("Manual bookings must start in the future. Only Super Admins can record past bookings.");
+        return;
       }
       const payload = {
         user_id: manualModal.customer_account?.user_id || null,
@@ -1922,6 +1925,7 @@ export default function AdminBookingsDashboard() {
                 <label className="block text-[10px] uppercase tracking-widest text-slate-500 mb-1">{outdoorManual ? "Booking Date" : "Start Date"}</label>
                 <input
                   type="date"
+                  min={isSuperAdmin ? undefined : bookingISODate(new Date())}
                   value={manualModal.dateISO}
                   onChange={(e) => setManualModal((p) => ({ ...p, dateISO: e.target.value }))}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm"
