@@ -7,7 +7,7 @@ import BookingCustomerSelector from "@/components/BookingCustomerSelector";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
-import { createManualBooking, outdoorEventEnd, outdoorScheduleError, OUTDOOR_EVENT_HOURS } from "@/lib/bookings/createManualBooking";
+import { createManualBooking, outdoorEventEnd, outdoorScheduleError, OUTDOOR_EVENT_START_HOURS } from "@/lib/bookings/createManualBooking";
 
 const supabase = getSupabaseClient();
 const START_HOURS = Array.from({ length: 14 }, (_, index) => 10 + index);
@@ -210,8 +210,8 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
               {packages.map((item) => <option key={item.id} value={item.id}>{item.name} — ₱{Number(item.rental_fee || 0).toLocaleString("en-PH")}</option>)}
             </select>
           </Field>}
-          <Field label="Start Date"><input type="date" min={manilaDateISO()} value={form.dateISO} onChange={(e) => setForm((p) => ({ ...p, dateISO: e.target.value }))} className="field" /></Field>
-          <Field label="Start Time (Hourly)"><select value={form[hourField] ?? 10} onChange={(e) => setForm((p) => ({ ...p, [hourField]: Number(e.target.value) }))} className="field">{(outdoor ? OUTDOOR_EVENT_HOURS : START_HOURS).map((hour) => <option key={hour} value={hour}>{labelHour(hour)}</option>)}</select></Field>
+          <Field label={outdoor ? "Booking Date" : "Start Date"}><input type="date" min={manilaDateISO()} value={form.dateISO} onChange={(e) => setForm((p) => ({ ...p, dateISO: e.target.value }))} className="field" /></Field>
+          <Field label="Start Time (Hourly)"><select value={form[hourField] ?? 10} onChange={(e) => setForm((p) => ({ ...p, [hourField]: Number(e.target.value), ...(outdoor ? { outdoor_end_hour: null } : {}) }))} className="field">{(outdoor ? OUTDOOR_EVENT_START_HOURS : START_HOURS).map((hour) => <option key={hour} value={hour}>{labelHour(hour)}</option>)}</select></Field>
           {outdoor ? <OutdoorEventEnd booking={form} setBooking={setForm} inputClass="field" /> : (
           <Field label="Extension Hours" wide>
             <select value={form.extension_hours} onChange={(e) => setForm((p) => ({ ...p, extension_hours: Number(e.target.value) }))} className="field">

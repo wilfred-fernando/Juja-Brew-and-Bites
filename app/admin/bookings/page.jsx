@@ -7,7 +7,7 @@ import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
 import BookingVenueSelect from "@/components/BookingVenueSelect";
 import OutdoorEventEnd from "@/components/OutdoorEventEnd";
 import { BookingCalendar } from "@/components/pos/BookingCalendarModal";
-import { createManualBooking, outdoorEventEnd, outdoorScheduleError, OUTDOOR_EVENT_HOURS } from "@/lib/bookings/createManualBooking";
+import { createManualBooking, outdoorEventEnd, outdoorScheduleError, OUTDOOR_EVENT_START_HOURS } from "@/lib/bookings/createManualBooking";
 import { adjustedBookingHours } from "@/lib/bookings/slots.mjs";
 import { isDecemberBooking } from "@/lib/bookings/decemberPolicy.mjs";
 import BookingGiftCertificates from "@/components/BookingGiftCertificates";
@@ -1919,7 +1919,7 @@ export default function AdminBookingsDashboard() {
               )}
 
               <div>
-                <label className="block text-[10px] uppercase tracking-widest text-slate-500 mb-1">Start Date</label>
+                <label className="block text-[10px] uppercase tracking-widest text-slate-500 mb-1">{outdoorManual ? "Booking Date" : "Start Date"}</label>
                 <input
                   type="date"
                   value={manualModal.dateISO}
@@ -1934,10 +1934,10 @@ export default function AdminBookingsDashboard() {
                 </label>
                 <select
                   value={manualModal[manualHourField] ?? OPERATING_START_HOUR}
-                  onChange={(e) => setManualModal((p) => ({ ...p, [manualHourField]: Number(e.target.value) }))}
+                  onChange={(e) => setManualModal((p) => ({ ...p, [manualHourField]: Number(e.target.value), ...(outdoorManual ? { outdoor_end_hour: null } : {}) }))}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm"
                 >
-                  {(outdoorManual ? OUTDOOR_EVENT_HOURS : isSuperAdmin ? SUPER_ADMIN_HOURLY_STARTS : manualModal.hourlySelection ? ADMIN_MANUAL_HOURLY_STARTS : adjustedBookingHours(manualModal.dateISO, bookings)).map((h) => (
+                  {(outdoorManual ? OUTDOOR_EVENT_START_HOURS : isSuperAdmin ? SUPER_ADMIN_HOURLY_STARTS : manualModal.hourlySelection ? ADMIN_MANUAL_HOURLY_STARTS : adjustedBookingHours(manualModal.dateISO, bookings)).map((h) => (
                     <option key={h} value={h}>
                       {outdoorManual || manualModal.hourlySelection ? labelHour(h) : labelBookingSlot(h)}
                     </option>
@@ -1977,7 +1977,7 @@ export default function AdminBookingsDashboard() {
                 const startAt = computeDateTime(manualModal.dateISO, Number(manualModal[manualHourField] ?? OPERATING_START_HOUR));
                 const endAt = outdoorManual ? outdoorEventEnd(manualModal) : computeEndAt(startAt, Number(manualModal.extension_hours || 0));
                 if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime())) {
-                  return <p>Select a start and end time.</p>;
+                  return <p>Select a booking date and end time.</p>;
                 }
                 return <p><b>Computed:</b> {bookingDateTime(startAt)} → {bookingDateTime(endAt)}</p>;
               })()}
