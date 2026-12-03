@@ -21,6 +21,13 @@ const html=renderToStaticMarkup(React.createElement(mod.exports.default,{open:tr
 assert.ok(html.indexOf('SUN')<html.indexOf('MON'));
 assert.match(html, /Function Room/);
 assert.match(html, /Outdoor Event/);
+const adminCalendar=renderToStaticMarkup(React.createElement(mod.exports.BookingCalendar,{venue:"function_room",onVenueChange:()=>{},initialMonthKey:"2026-12-01"}));
+assert.match(adminCalendar, /December 2026/);
+assert.ok(adminCalendar.indexOf('SUN')<adminCalendar.indexOf('SAT'));
+assert.doesNotMatch(adminCalendar, /Manual booking|>Confirm<|>Cancel</i);
+const outdoorList=renderToStaticMarkup(React.createElement(mod.exports.BookingCalendar,{venue:"outdoor_event",outdoorList:true,initialMonthKey:"2026-12-01"}));
+assert.match(outdoorList, /Outdoor Event Bookings/);
+assert.doesNotMatch(outdoorList, />SUN</);
 (async()=>{
   const db=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await db.connect();
   const one=async(q,p=[])=>(await db.query(q,p)).rows[0];

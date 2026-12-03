@@ -66,6 +66,14 @@ function timeLabel(value) {
   }).format(date);
 }
 
+function bookingDateTime(value) {
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 function outdoorTimeLabel(booking, dayISO) {
   const midnight = Date.parse(`${dayISO}T00:00:00+08:00`);
   const start = Date.parse(booking.start_at);
@@ -86,7 +94,7 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
   );
 }
 
-export function BookingCalendar({ venue, onVenueChange, onClose, onError, manageOutdoor = false, initialMonthKey }) {
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey }) {
   const outdoor = venue === "outdoor_event";
   const [updateCount, setUpdateCount] = useState(0);
   const [updating, setUpdating] = useState(false);
@@ -151,6 +159,7 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, manage
       }
       const monthBookings = Array.from(uniqueBookings.values());
       return {
+        bookings: monthBookings,
         total: monthBookings.length,
         confirmed: monthBookings.filter((booking) => booking.status === "confirmed").length,
         pending: monthBookings.filter((booking) => booking.status === "pending").length,
@@ -183,7 +192,7 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, manage
       onClick={(event) => event.stopPropagation()}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-black text-slate-800">Booking Calendar</h2>
+            <h2 className="text-xl font-black text-slate-800">{outdoorList ? "Outdoor Event Bookings" : "Booking Calendar"}</h2>
             <p className="mt-1 text-xs text-slate-500">Pending and confirmed bookings · Manila time</p>
           </div>
           {onVenueChange && <BookingVenueSelect value={venue} onChange={onVenueChange} />}
@@ -211,53 +220,65 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, manage
         )}
 
         <div className="relative min-h-0 flex-1 overflow-auto bg-slate-50 p-3">
-          <div className="min-w-[980px] overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-100">
-              {WEEKDAYS.map((day) => <div key={day} className="border-l border-slate-200 px-2 py-2 text-center text-[10px] font-bold tracking-widest text-slate-500 first:border-l-0">{day}</div>)}
-            </div>
-            <div className="grid grid-cols-7">
-              {grid.days.map((day) => {
-                const dayISO = isoDate(day);
-                const rows = bookingsByDate.get(dayISO) || [];
-                const currentMonth = day.getUTCMonth() + 1 === grid.month;
-                return (
-                  <div key={dayISO} className={`min-h-32 border-b border-l border-slate-200 p-2 first:border-l-0 ${currentMonth ? "bg-white" : "bg-slate-50/80"}`}>
-                    <div className={`mb-2 text-xs font-bold ${currentMonth ? "text-slate-700" : "text-slate-300"}`}>{day.getUTCDate()}</div>
-                    <div className="space-y-1.5">
-                      {rows.map((booking) => (
-                        <div key={booking.id} className={`rounded-lg border p-2 ${booking.status === "confirmed" ? "border-emerald-200 bg-emerald-50" : "border-sky-200 bg-sky-50"}`}>
-                          <div className="flex items-start justify-between gap-1">
-                            <p className="truncate text-[10px] font-bold text-slate-800">{booking.customer_name || "Unnamed customer"}</p>
-                            <span className={`shrink-0 rounded px-1 py-0.5 text-[7px] font-bold uppercase ${booking.status === "confirmed" ? "bg-emerald-200 text-emerald-800" : "bg-sky-200 text-sky-800"}`}>{booking.status}</span>
-                          </div>
-                          <p className="mt-1 text-[9px] font-semibold text-slate-600">{outdoor ? outdoorTimeLabel(booking, dayISO) : `${timeLabel(booking.start_at)}–${timeLabel(booking.end_at)}`}</p>
-                          <p className="mt-0.5 truncate text-[9px] text-slate-500">{!outdoor && `${booking.package_name} · `}{booking.guest_count || 0} guests</p>
-                          <p className="mt-0.5 truncate text-[8px] text-slate-400">{booking.event_type || "Event"}</p>
-                          {manageOutdoor && (
-                            <>
-                              <p className="mt-1 break-all text-xs text-slate-600">{booking.contact_number}</p>
-                              {booking.email && <p className="break-all text-xs text-slate-600">{booking.email}</p>}
-                              {booking.deposit_amount != null && (
-                                <p className="mt-1 text-xs text-slate-600">
-                                  {Number(booking.deposit_amount).toLocaleString("en-PH", { style: "currency", currency: "PHP" })}
-                                  {" · "}{booking.payment_method}
-                                  {" · "}{booking.payment_status === "approved" ? "Approved" : booking.payment_status === "waived" ? "Waived" : "Pending"}
-                                </p>
-                              )}
-                              <div className="mt-1 flex flex-wrap gap-2 text-xs">
-                                {booking.status === "pending" && <button type="button" disabled={updating} className="font-semibold text-emerald-800" onClick={() => updateStatus(booking, "confirmed")}>Confirm</button>}
-                                <button type="button" disabled={updating} className="font-semibold text-red-700" onClick={() => updateStatus(booking, "cancelled")}>Cancel</button>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+          {outdoorList ? (
+            <div className="space-y-2">
+              {stats.bookings.map((booking) => (
+                <div key={booking.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800">{booking.customer_name} · {booking.event_type}</p>
+                    <p className="text-xs text-slate-600">
+                      {bookingDateTime(booking.start_at)} – {bookingDateTime(booking.end_at)} · {booking.guest_count} guests
+                    </p>
+                    <p className="break-all text-xs text-slate-600">{[booking.contact_number, booking.email].filter(Boolean).join(" · ")}</p>
+                    {booking.deposit_amount != null && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        {Number(booking.deposit_amount).toLocaleString("en-PH", { style: "currency", currency: "PHP" })}
+                        {" · "}{booking.payment_method}
+                        {" · "}{booking.payment_status === "approved" ? "Approved" : booking.payment_status === "waived" ? "Waived" : "Payment pending"}
+                      </p>
+                    )}
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-3 text-xs font-semibold">
+                    <span className="capitalize text-slate-600">{booking.status}</span>
+                    {booking.status === "pending" && <button type="button" disabled={updating} className="text-emerald-800" onClick={() => updateStatus(booking, "confirmed")}>Confirm</button>}
+                    <button type="button" disabled={updating} className="text-red-700" onClick={() => updateStatus(booking, "cancelled")}>Cancel</button>
+                  </div>
+                </div>
+              ))}
+              {!loading && !loadError && stats.total === 0 && <p className="p-3 text-sm text-slate-500">No outdoor bookings this month.</p>}
             </div>
-          </div>
+          ) : (
+            <div className="min-w-[980px] overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-100">
+                {WEEKDAYS.map((day) => <div key={day} className="border-l border-slate-200 px-2 py-2 text-center text-[10px] font-bold tracking-widest text-slate-500 first:border-l-0">{day}</div>)}
+              </div>
+              <div className="grid grid-cols-7">
+                {grid.days.map((day) => {
+                  const dayISO = isoDate(day);
+                  const rows = bookingsByDate.get(dayISO) || [];
+                  const currentMonth = day.getUTCMonth() + 1 === grid.month;
+                  return (
+                    <div key={dayISO} className={`min-h-32 border-b border-l border-slate-200 p-2 first:border-l-0 ${currentMonth ? "bg-white" : "bg-slate-50/80"}`}>
+                      <div className={`mb-2 text-xs font-bold ${currentMonth ? "text-slate-700" : "text-slate-300"}`}>{day.getUTCDate()}</div>
+                      <div className="space-y-1.5">
+                        {rows.map((booking) => (
+                          <div key={booking.id} className={`rounded-lg border p-2 ${booking.status === "confirmed" ? "border-emerald-200 bg-emerald-50" : "border-sky-200 bg-sky-50"}`}>
+                            <div className="flex items-start justify-between gap-1">
+                              <p className="truncate text-[10px] font-bold text-slate-800">{booking.customer_name || "Unnamed customer"}</p>
+                              <span className={`shrink-0 rounded px-1 py-0.5 text-[7px] font-bold uppercase ${booking.status === "confirmed" ? "bg-emerald-200 text-emerald-800" : "bg-sky-200 text-sky-800"}`}>{booking.status}</span>
+                            </div>
+                            <p className="mt-1 text-[9px] font-semibold text-slate-600">{outdoor ? outdoorTimeLabel(booking, dayISO) : `${timeLabel(booking.start_at)}–${timeLabel(booking.end_at)}`}</p>
+                            <p className="mt-0.5 truncate text-[9px] text-slate-500">{!outdoor && `${booking.package_name} · `}{booking.guest_count || 0} guests</p>
+                            <p className="mt-0.5 truncate text-[8px] text-slate-400">{booking.event_type || "Event"}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {loading ? <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/40"><div className="h-9 w-9 animate-spin rounded-full border-4 border-rose-100 border-t-[#FC687D]" /></div> : null}
         </div>
     </div>

@@ -3,7 +3,6 @@
 import BookingCustomerSelector from "@/components/BookingCustomerSelector";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { formatDate } from "@/lib/dateFormat";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
 import BookingVenueSelect from "@/components/BookingVenueSelect";
 import OutdoorEventSchedule from "@/components/OutdoorEventSchedule";
@@ -19,7 +18,6 @@ const supabase = getSupabaseClient();
  Rules / Config
 ======================= */
 const OPERATING_START_HOUR = 10; // 10AM
-const BOOKING_SLOT_HOURS = [10, 14, 18, 22];
 const ADMIN_MANUAL_HOURLY_STARTS = Array.from({ length: 14 }, (_, index) => OPERATING_START_HOUR + index);
 const SUPER_ADMIN_HOURLY_STARTS = Array.from({ length: 24 }, (_, index) => index);
 const BASE_BOOKING_MINUTES = 3 * 60;
@@ -44,18 +42,6 @@ function addDays(date, days) {
   const d = new Date(date);
   d.setDate(d.getDate() + days);
   return d;
-}
-function startOfWeek(date, weekStartsOn = 1) {
-  // weekStartsOn: 0=Sun, 1=Mon
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = (day < weekStartsOn ? 7 : 0) + day - weekStartsOn;
-  d.setDate(d.getDate() - diff);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-function buildSlotHours() {
-  return BOOKING_SLOT_HOURS;
 }
 function labelHour(h) {
   const dayOffset = h >= 24 ? " (+1)" : "";
@@ -125,13 +111,6 @@ function bookingDateTime(value, fallback = "-") {
   const suffix = parts.hour >= 12 ? "PM" : "AM";
   return `${parts.year}-${BOOKING_MONTHS[parts.month - 1]}-${String(parts.day).padStart(2, "0")} ${String(hour12).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")} ${suffix}`;
 }
-function bookingTime(value, fallback = "-") {
-  const parts = bookingParts(value);
-  if (!parts) return fallback;
-  const hour12 = ((parts.hour + 11) % 12) + 1;
-  const suffix = parts.hour >= 12 ? "PM" : "AM";
-  return `${hour12}:${String(parts.minute).padStart(2, "0")} ${suffix}`;
-}
 function isExpiredPaymentHold(booking, now = new Date()) {
   const status = String(booking?.status || "").toLowerCase();
   const paymentStatus = String(booking?.payment_status || "").toLowerCase();
@@ -185,26 +164,6 @@ function manualBookingCreator(booking) {
     email: booking.created_by_email || "",
     source: String(booking.created_via || "manual").toUpperCase(),
   };
-}
-function calendarBookingTone(booking) {
-  if (booking.status === "confirmed") return "border-emerald-200 bg-emerald-50/80 hover:border-emerald-400";
-  if (booking.status === "cancellation_requested") return "border-orange-200 bg-orange-50/80 hover:border-orange-400";
-  if (booking.status === "pending" && booking.payment_status === "submitted") {
-    return "border-sky-200 bg-sky-50/80 hover:border-sky-400";
-  }
-  if (booking.status === "pending" && booking.payment_status === "cash_pending") {
-    return "border-amber-200 bg-amber-50/80 hover:border-amber-400";
-  }
-  if (booking.status === "pending") return "border-blue-200 bg-blue-50/80 hover:border-blue-400";
-  return "border-slate-200 bg-slate-50/80 hover:border-slate-400";
-}
-
-function calendarPaymentLabel(booking) {
-  if (booking.payment_status === "submitted") return booking.payment_method === "QRPH" ? "QRPH proof" : "Proof submitted";
-  if (booking.payment_status === "cash_pending") return "Cash pending";
-  if (booking.payment_status === "waiting_for_payment") return "Awaiting payment";
-  if (booking.payment_status === "approved") return "Payment approved";
-  return String(booking.payment_status || "No payment status").replace(/_/g, " ");
 }
 function safeLower(s) {
   return String(s || "").toLowerCase();
@@ -372,9 +331,6 @@ export default function AdminBookingsDashboard() {
   // Bulk
   const [selectedIds, setSelectedIds] = useState(new Set());
 
-  // Calendar
-  const [weekAnchorISO, setWeekAnchorISO] = useState(() => bookingISODate(new Date()));
-  const slotHours = useMemo(() => buildSlotHours(), []);
 
   const realtimeRef = useRef(null);
 
@@ -1113,56 +1069,6 @@ export default function AdminBookingsDashboard() {
   }
 
   /* =======================
-    Calendar View
-  ======================= */
-  const weekStart = useMemo(
-    () => startOfWeek(new Date(`${weekAnchorISO}T00:00:00`), 1),
-    [weekAnchorISO]
-  );
-  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
-
-  const bookingsInWeek = useMemo(() => {
-    const startISO = bookingISODate(weekStart);
-    const endISO = bookingISODate(addDays(weekStart, 7));
-    return bookings
-      .map((booking) => withExpiredBookingStatus(booking, now))
-      .filter((booking) => {
-        if (!["pending", "confirmed"].includes(booking.status)) return false;
-        const bookingDateISO = bookingISODate(booking.start_at);
-        return bookingDateISO >= startISO && bookingDateISO < endISO;
-      });
-  }, [bookings, weekStart, now]);
-
-  const calendarRows = useMemo(() => {
-    const hours = new Set(slotHours);
-    for (const day of weekDays) {
-      for (const hour of adjustedBookingHours(bookingISODate(day), bookings)) hours.add(hour);
-    }
-    for (const booking of bookingsInWeek) hours.add(hourLikeFromStartAt(booking.start_at));
-    return Array.from(hours).sort((a, b) => a - b);
-  }, [bookingsInWeek, slotHours, weekDays, bookings]);
-
-  const calendarWeekStats = useMemo(
-    () => ({
-      total: bookingsInWeek.length,
-      confirmed: bookingsInWeek.filter((booking) => booking.status === "confirmed").length,
-      needsReview: bookingsInWeek.filter(
-        (booking) =>
-          booking.status === "cancellation_requested" ||
-          (booking.status === "pending" && (
-            booking.payment_status === "submitted" ||
-            booking.payment_status === "cash_pending" ||
-            (booking.created_via === "messenger" && booking.payment_status === "waiting_for_payment")
-          ))
-      ).length,
-      guests: bookingsInWeek.reduce((sum, booking) => sum + Number(booking.guest_count || 0), 0),
-    }),
-    [bookingsInWeek]
-  );
-
-  const todayISO = bookingISODate(new Date());
-
-  /* =======================
     Render
   ======================= */
   return (
@@ -1173,7 +1079,7 @@ export default function AdminBookingsDashboard() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#0b6942]">JUJA Admin · Operations</p>
           <h2 className="mt-1 font-serif text-3xl font-medium text-slate-800">Booking operations</h2>
           <p className="text-xs text-slate-500 mt-1">
-            Review payments, protect the weekly schedule, and manage customer requests in one place.
+            Review payments, view the booking calendar, and manage customer requests.
           </p>
         </div>
 
@@ -1413,195 +1319,26 @@ export default function AdminBookingsDashboard() {
             </div>
           )}
 
-          {/* CALENDAR */}
           {view === "calendar" && (
+            <BookingCalendar
+              key={outdoorCalendarAnchor?.key}
+              venue={calendarVenue}
+              onVenueChange={setCalendarVenue}
+              initialMonthKey={outdoorCalendarAnchor?.month}
+            />
+          )}
+
+          {view === "list" && (
             <BookingVenueSelect value={calendarVenue} onChange={setCalendarVenue} />
           )}
-          {view === "calendar" && calendarVenue === "outdoor_event" && (
-            <BookingCalendar key={outdoorCalendarAnchor?.key} venue="outdoor_event" manageOutdoor initialMonthKey={outdoorCalendarAnchor?.month} />
+          {view === "list" && calendarVenue === "outdoor_event" && (
+            <BookingCalendar
+              venue="outdoor_event"
+              initialMonthKey={outdoorCalendarAnchor?.month}
+              outdoorList
+            />
           )}
-          {view === "calendar" && calendarVenue === "function_room" && (
-            <div className="space-y-4">
-              <section className="rounded-[24px] border border-emerald-950/10 bg-[#fffdf8] p-4 shadow-sm md:p-5">
-                <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#0b6942]">Manila time</p>
-                    <h3 className="mt-1 font-serif text-2xl text-slate-800">
-                      {formatDate(bookingISODate(weekDays[0]))} – {formatDate(bookingISODate(weekDays[6]))}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">Four standard booking windows with protected one-hour buffers.</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setWeekAnchorISO(todayISO)}
-                      className="rounded-xl border border-[#0b6942]/20 bg-emerald-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-[#0b6942]"
-                    >
-                      Today
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Previous week"
-                      onClick={() => setWeekAnchorISO(bookingISODate(addDays(weekStart, -7)))}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                    >
-                      ←
-                    </button>
-                    <label className="sr-only" htmlFor="booking-week-anchor">Choose week</label>
-                    <input
-                      id="booking-week-anchor"
-                      type="date"
-                      value={weekAnchorISO}
-                      onChange={(e) => setWeekAnchorISO(e.target.value)}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Next week"
-                      onClick={() => setWeekAnchorISO(bookingISODate(addDays(weekStart, 7)))}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                    >
-                      →
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-                  {[
-                    ["Bookings", calendarWeekStats.total],
-                    ["Confirmed", calendarWeekStats.confirmed],
-                    ["Needs review", calendarWeekStats.needsReview],
-                    ["Expected guests", calendarWeekStats.guests],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-xl border border-emerald-950/10 bg-[#f7f4ec] px-3 py-2">
-                      <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
-                      <p className="mt-0.5 font-serif text-xl text-slate-800">{value}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-slate-500">
-                  {[
-                    ["bg-emerald-400", "Confirmed"],
-                    ["bg-sky-400", "QRPH proof"],
-                    ["bg-amber-400", "Cash pending"],
-                    ["bg-blue-400", "Awaiting payment"],
-                  ].map(([color, label]) => (
-                    <span key={label} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${color}`} />{label}</span>
-                  ))}
-                  <span className="ml-auto">Select an open future slot to create a manual booking.</span>
-                </div>
-              </section>
-
-              <div className="overflow-x-auto rounded-[24px] border border-emerald-950/10 bg-[#fffdf8] shadow-sm">
-                <div className="min-w-[1180px]">
-                  <div className="grid border-b border-emerald-950/10 bg-[#f7f4ec]" style={{ gridTemplateColumns: "132px repeat(7, minmax(145px, 1fr))" }}>
-                    <div className="flex items-end p-3">
-                      <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">Booking window</p>
-                    </div>
-                    {weekDays.map((day) => {
-                      const dayISO = bookingISODate(day);
-                      const isToday = dayISO === todayISO;
-                      const dayCount = bookingsInWeek.filter((booking) => bookingISODate(booking.start_at) === dayISO).length;
-                      return (
-                        <div key={dayISO} className={`border-l border-emerald-950/10 p-3 ${isToday ? "bg-emerald-50" : ""}`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <p className={`text-[10px] font-semibold uppercase tracking-wider ${isToday ? "text-[#0b6942]" : "text-slate-500"}`}>
-                                {day.toLocaleDateString(undefined, { weekday: "short" })}
-                              </p>
-                              <p className="mt-0.5 font-serif text-lg text-slate-800">{formatDate(dayISO)}</p>
-                            </div>
-                            <span className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-[10px] font-semibold ${isToday ? "bg-[#0b6942] text-white" : "bg-white text-slate-500"}`}>
-                              {dayCount}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {calendarRows.map((hour) => (
-                    <div key={hour} className="grid border-b border-emerald-950/10 last:border-b-0" style={{ gridTemplateColumns: "132px repeat(7, minmax(145px, 1fr))" }}>
-                      <div className="bg-[#f7f4ec] p-3">
-                        <p className="text-xs font-semibold text-slate-800">{labelBookingSlot(hour)}</p>
-                        <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">3 hours standard</p>
-                      </div>
-
-                      {weekDays.map((day) => {
-                        const dayISO = bookingISODate(day);
-                        const isToday = dayISO === todayISO;
-                        const cellBookings = bookingsInWeek
-                          .filter(
-                            (booking) =>
-                              bookingISODate(booking.start_at) === dayISO &&
-                              hourLikeFromStartAt(booking.start_at) === hour
-                          )
-                          .sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
-                        const slotStart = computeDateTime(dayISO, hour);
-                        const canCreate = cellBookings.length === 0 && slotStart >= now && adjustedBookingHours(dayISO, bookings).includes(hour);
-
-                        return (
-                          <div key={dayISO} className={`min-h-[150px] border-l border-emerald-950/10 p-2 ${isToday ? "bg-emerald-50/40" : "bg-white"}`}>
-                            {cellBookings.length > 0 ? (
-                              <div className="space-y-2">
-                                {cellBookings.slice(0, 2).map((booking) => {
-                                  const pkg = pkgById.get(Number(booking.package_id));
-                                  const extensionHours = Number(booking.extension_hours || 0);
-                                  const locked = disableEdit(booking);
-                                  const creator = manualBookingCreator(booking);
-                                  return (
-                                    <button
-                                      key={booking.id}
-                                      type="button"
-                                      disabled={locked}
-                                      onClick={() => !locked && openEditModal(booking)}
-                                      className={`w-full rounded-xl border p-2.5 text-left transition ${calendarBookingTone(booking)} ${locked ? "cursor-not-allowed opacity-60" : "hover:shadow-sm"}`}
-                                      title={locked ? "Past booking (locked)" : "Open booking details"}
-                                    >
-                                      <div className="flex items-start justify-between gap-2">
-                                        <p className="min-w-0 truncate text-xs font-semibold text-slate-800">{booking.customer_name || "Unnamed customer"}</p>
-                                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide ${statusPill(booking.status)}`}>
-                                          {niceStatus(booking.status)}
-                                        </span>
-                                      </div>
-                                      <p className="mt-1 truncate text-[10px] text-slate-600">{booking.event_type || "Event"} · {booking.guest_count || 0} guests</p>
-                                      <p className="mt-1 truncate text-[10px] text-slate-500">{pkg?.name || `Package ${booking.package_id || "—"}`}</p>
-                                      <div className="mt-2 flex flex-wrap gap-1">
-                                        <span className="rounded-md bg-white/80 px-1.5 py-1 text-[8px] font-medium text-slate-600">{bookingTime(booking.start_at)}–{bookingTime(booking.end_at)}</span>
-                                        <span className="rounded-md bg-white/80 px-1.5 py-1 text-[8px] font-medium text-slate-600">{calendarPaymentLabel(booking)}</span>
-                                        {creator ? <span className="rounded-md bg-indigo-100 px-1.5 py-1 text-[8px] font-semibold text-indigo-700">{creator.source}: {creator.name}</span> : null}
-                                        {extensionHours > 0 ? <span className="rounded-md bg-violet-100 px-1.5 py-1 text-[8px] font-semibold text-violet-700">+{extensionHours}h admin</span> : null}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                                {cellBookings.length > 2 ? <p className="px-1 text-[10px] text-slate-500">+{cellBookings.length - 2} more records</p> : null}
-                              </div>
-                            ) : canCreate ? (
-                              <button
-                                type="button"
-                                onClick={() => openManualModal({ dateISO: dayISO, hour })}
-                                className="flex h-full min-h-[130px] w-full items-center justify-center rounded-xl border border-dashed border-emerald-900/15 text-[10px] font-semibold uppercase tracking-widest text-slate-400 transition hover:border-[#0b6942]/40 hover:bg-emerald-50 hover:text-[#0b6942]"
-                              >
-                                + Manual booking
-                              </button>
-                            ) : (
-                              <div className="flex h-full min-h-[130px] items-center justify-center text-[10px] text-slate-300">No booking</div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* LIST */}
-          {view === "list" && (
+          {view === "list" && calendarVenue === "function_room" && (
             <div className="space-y-4">
               {/* Filter bar */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sticky top-0 z-20">
