@@ -94,7 +94,7 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
   );
 }
 
-export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey }) {
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor }) {
   const outdoor = venue === "outdoor_event";
   const [updateCount, setUpdateCount] = useState(0);
   const [updating, setUpdating] = useState(false);
@@ -169,13 +169,16 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
   );
 
   async function updateStatus(booking, status) {
+    if (status === "deleted" && !window.confirm(`Delete the outdoor booking for ${booking.customer_name}? This removes it from the list and calendar.`)) return;
     if (status === "cancelled" && !window.confirm(`Cancel the outdoor booking for ${booking.customer_name}?`)) return;
     setUpdating(true);
     setActionError("");
     try {
-      const { error } = await supabase.rpc("update_outdoor_event_status", {
-        p_id: booking.id, p_status: status, p_expected_status: booking.status,
-      });
+      const { error } = status === "deleted"
+        ? await supabase.rpc("delete_outdoor_event_booking", { p_id: booking.id, p_revision: booking.revision })
+        : await supabase.rpc("update_outdoor_event_status", {
+          p_id: booking.id, p_status: status, p_expected_status: booking.status,
+        });
       if (error) throw error;
     } catch (error) {
       setActionError(error.message || "Unable to update the outdoor booking.");
@@ -238,8 +241,10 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 text-xs font-semibold">
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
                     <span className="capitalize text-slate-600">{booking.status}</span>
+                    {onEditOutdoor && <button type="button" disabled={updating} className="text-slate-700" onClick={() => onEditOutdoor(booking)}>Edit</button>}
+                    <button type="button" disabled={updating} className="text-red-700" onClick={() => updateStatus(booking, "deleted")}>Delete</button>
                     {booking.status === "pending" && <button type="button" disabled={updating} className="text-emerald-800" onClick={() => updateStatus(booking, "confirmed")}>Confirm</button>}
                     <button type="button" disabled={updating} className="text-red-700" onClick={() => updateStatus(booking, "cancelled")}>Cancel</button>
                   </div>
