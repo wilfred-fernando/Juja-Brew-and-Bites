@@ -10647,6 +10647,7 @@ export default function POSPage() {
           showToast(
             "success",
             "Booking Created",
+            booking?.venue === "outdoor_event" ? "Outdoor event saved for Admin review." :
             `${booking?.reference_code || booking?.id || "Manual booking"} was tagged to ${booking?.created_by_name || cashierName || "this account"}.`
           )
         }

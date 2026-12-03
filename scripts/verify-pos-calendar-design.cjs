@@ -5,7 +5,10 @@ const {Client}=require('pg'),{randomUUID,randomBytes,createHash}=require('node:c
 let source=fs.readFileSync('components/pos/BookingCalendarModal.jsx','utf8');
 source+='\nexport {monthGrid,WEEKDAYS};';
 const compiled=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-const mod={exports:{}};vm.runInThisContext('(function(require,module,exports){'+compiled+'\n})')(id=>id==='@/lib/supabase/client'?{getSupabaseClient:()=>({})}:require(id),mod,mod.exports);
+const selectorCode=ts.transpileModule(fs.readFileSync('components/BookingVenueSelect.jsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const selector={exports:{}};
+vm.runInThisContext('(function(require,module,exports){'+selectorCode+'\n})')(require,selector,selector.exports);
+const mod={exports:{}};vm.runInThisContext('(function(require,module,exports){'+compiled+'\n})')(id=>id==='@/lib/supabase/client'?{getSupabaseClient:()=>({})}:id==='@/components/BookingVenueSelect'?selector.exports:require(id),mod,mod.exports);
 assert.deepEqual(mod.exports.WEEKDAYS,['SUN','MON','TUE','WED','THU','FRI','SAT']);
 for(const month of ['2026-11-01','2026-12-01','2028-02-01']) {
   const grid=mod.exports.monthGrid(month);assert.equal(grid.days[0].getUTCDay(),0);assert.equal(grid.days[6].getUTCDay(),6);
@@ -16,6 +19,8 @@ for(const month of ['2026-11-01','2026-12-01','2028-02-01']) {
 }
 const html=renderToStaticMarkup(React.createElement(mod.exports.default,{open:true,onClose:()=>{}}));
 assert.ok(html.indexOf('SUN')<html.indexOf('MON'));
+assert.match(html, /Function Room/);
+assert.match(html, /Outdoor Event/);
 (async()=>{
   const db=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await db.connect();
   const one=async(q,p=[])=>(await db.query(q,p)).rows[0];

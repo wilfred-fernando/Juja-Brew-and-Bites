@@ -1,5 +1,6 @@
 "use client";
 
+import BookingVenueSelect from "@/components/BookingVenueSelect";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
@@ -65,20 +66,44 @@ function timeLabel(value) {
   }).format(date);
 }
 
+function outdoorTimeLabel(booking, dayISO) {
+  const midnight = Date.parse(`${dayISO}T00:00:00+08:00`);
+  const start = Date.parse(booking.start_at);
+  const end = Date.parse(booking.end_at);
+  if (start < midnight && end >= midnight + 86400000) return "All day";
+  if (start < midnight) return `Until ${timeLabel(end)}`;
+  if (end >= midnight + 86400000) return `From ${timeLabel(start)}`;
+  return `${timeLabel(start)}–${timeLabel(end)}`;
+}
+
 export default function BookingCalendarModal({ open, onClose, onError }) {
-  const [monthKey, setMonthKey] = useState(manilaMonthKey);
+  const [venue, setVenue] = useState("function_room");
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
+      <BookingCalendar venue={venue} onVenueChange={setVenue} onClose={onClose} onError={onError} />
+    </div>
+  );
+}
+
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, manageOutdoor = false, initialMonthKey }) {
+  const outdoor = venue === "outdoor_event";
+  const [updateCount, setUpdateCount] = useState(0);
+  const [updating, setUpdating] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [monthKey, setMonthKey] = useState(() => initialMonthKey || manilaMonthKey());
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const grid = useMemo(() => monthGrid(monthKey), [monthKey]);
 
   useEffect(() => {
-    if (!open) return;
     let active = true;
     setLoading(true);
+    setBookings([]);
     setLoadError("");
     supabase
-      .rpc("list_pos_booking_calendar", {
+      .rpc(outdoor ? "list_outdoor_event_calendar" : "list_pos_booking_calendar", {
         p_start_date: grid.startISO,
         p_end_date: grid.endISO,
       })
@@ -96,47 +121,77 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
     return () => {
       active = false;
     };
-  }, [open, grid.startISO, grid.endISO]);
+  }, [grid.startISO, grid.endISO, outdoor, updateCount]);
 
   const bookingsByDate = useMemo(() => {
     const grouped = new Map();
     bookings.forEach((booking) => {
-      const key = String(booking.business_date || "");
-      if (!grouped.has(key)) grouped.set(key, []);
-      grouped.get(key).push(booking);
+      const dates = outdoor
+        ? grid.days.map(isoDate).filter((day) => {
+          const startOfDay = Date.parse(`${day}T00:00:00+08:00`);
+          return Date.parse(booking.start_at) < startOfDay + 86400000 && Date.parse(booking.end_at) > startOfDay;
+        })
+        : [String(booking.business_date || "")];
+      for (const key of dates) {
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(booking);
+      }
     });
     return grouped;
-  }, [bookings]);
+  }, [bookings, grid.days, outdoor]);
 
   const stats = useMemo(
     () => {
       const monthPrefix = monthKey.slice(0, 7);
-      const monthBookings = bookings.filter((booking) => String(booking.business_date || "").startsWith(monthPrefix));
+      const uniqueBookings = new Map();
+      for (const [day, rows] of bookingsByDate) {
+        if (day.startsWith(monthPrefix)) {
+          for (const booking of rows) uniqueBookings.set(booking.id, booking);
+        }
+      }
+      const monthBookings = Array.from(uniqueBookings.values());
       return {
         total: monthBookings.length,
         confirmed: monthBookings.filter((booking) => booking.status === "confirmed").length,
         pending: monthBookings.filter((booking) => booking.status === "pending").length,
       };
     },
-    [bookings, monthKey]
+    [bookingsByDate, monthKey]
   );
 
-  if (!open) return null;
+  async function updateStatus(booking, status) {
+    if (status === "cancelled" && !window.confirm(`Cancel the outdoor booking for ${booking.customer_name}?`)) return;
+    setUpdating(true);
+    setActionError("");
+    try {
+      const { error } = await supabase.rpc("update_outdoor_event_status", {
+        p_id: booking.id, p_status: status, p_expected_status: booking.status,
+      });
+      if (error) throw error;
+    } catch (error) {
+      setActionError(error.message || "Unable to update the outdoor booking.");
+    } finally {
+      setUpdating(false);
+      setUpdateCount((count) => count + 1);
+    }
+  }
 
   return (
-    <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
-      <div className="flex max-h-[calc(100vh-1rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-2xl sm:max-h-[calc(100vh-2rem)]" onClick={(event) => event.stopPropagation()}>
+    <div className={onClose
+      ? "flex max-h-[calc(100vh-1rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-2xl sm:max-h-[calc(100vh-2rem)]"
+      : "flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"}
+      onClick={(event) => event.stopPropagation()}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#FC687D]">View Only</p>
             <h2 className="text-xl font-black text-slate-800">Booking Calendar</h2>
-            <p className="mt-1 text-xs text-slate-500">Pending and confirmed function-room bookings only.</p>
+            <p className="mt-1 text-xs text-slate-500">Pending and confirmed bookings · Manila time</p>
           </div>
+          {onVenueChange && <BookingVenueSelect value={venue} onChange={onVenueChange} />}
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setMonthKey(moveMonth(monthKey, -1))} className="h-9 w-9 rounded-xl border border-slate-200 bg-white text-lg text-slate-600" aria-label="Previous month">←</button>
             <button type="button" onClick={() => setMonthKey(manilaMonthKey())} className="h-9 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[10px] font-bold uppercase tracking-wider text-[#FC687D]">Today</button>
             <button type="button" onClick={() => setMonthKey(moveMonth(monthKey, 1))} className="h-9 w-9 rounded-xl border border-slate-200 bg-white text-lg text-slate-600" aria-label="Next month">→</button>
-            <button type="button" onClick={onClose} className="ml-1 h-9 w-9 rounded-full bg-slate-100 text-xs font-bold text-slate-500" aria-label="Close calendar">X</button>
+            {onClose && <button type="button" onClick={onClose} className="ml-1 h-9 w-9 rounded-full bg-slate-100 text-xs font-bold text-slate-500" aria-label="Close calendar">X</button>}
           </div>
         </div>
 
@@ -149,9 +204,9 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
           </div>
         </div>
 
-        {loadError && (
+        {(loadError || actionError) && (
           <p role="alert" className="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {loadError}
+            {loadError || actionError}
           </p>
         )}
 
@@ -175,9 +230,18 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
                             <p className="truncate text-[10px] font-bold text-slate-800">{booking.customer_name || "Unnamed customer"}</p>
                             <span className={`shrink-0 rounded px-1 py-0.5 text-[7px] font-bold uppercase ${booking.status === "confirmed" ? "bg-emerald-200 text-emerald-800" : "bg-sky-200 text-sky-800"}`}>{booking.status}</span>
                           </div>
-                          <p className="mt-1 text-[9px] font-semibold text-slate-600">{timeLabel(booking.start_at)}–{timeLabel(booking.end_at)}</p>
-                          <p className="mt-0.5 truncate text-[9px] text-slate-500">{booking.package_name} · {booking.guest_count || 0} guests</p>
+                          <p className="mt-1 text-[9px] font-semibold text-slate-600">{outdoor ? outdoorTimeLabel(booking, dayISO) : `${timeLabel(booking.start_at)}–${timeLabel(booking.end_at)}`}</p>
+                          <p className="mt-0.5 truncate text-[9px] text-slate-500">{!outdoor && `${booking.package_name} · `}{booking.guest_count || 0} guests</p>
                           <p className="mt-0.5 truncate text-[8px] text-slate-400">{booking.event_type || "Event"}</p>
+                          {manageOutdoor && (
+                            <>
+                              <p className="mt-1 text-xs text-slate-600">{booking.contact_number}</p>
+                              <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                                {booking.status === "pending" && <button type="button" disabled={updating} className="font-semibold text-emerald-800" onClick={() => updateStatus(booking, "confirmed")}>Confirm</button>}
+                                <button type="button" disabled={updating} className="font-semibold text-red-700" onClick={() => updateStatus(booking, "cancelled")}>Cancel</button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -188,7 +252,6 @@ export default function BookingCalendarModal({ open, onClose, onError }) {
           </div>
           {loading ? <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/40"><div className="h-9 w-9 animate-spin rounded-full border-4 border-rose-100 border-t-[#FC687D]" /></div> : null}
         </div>
-      </div>
     </div>
   );
 }

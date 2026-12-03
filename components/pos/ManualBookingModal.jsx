@@ -1,5 +1,7 @@
 "use client";
 
+import BookingVenueSelect from "@/components/BookingVenueSelect";
+import OutdoorEventBookingForm from "@/components/OutdoorEventBookingForm";
 import BookingCustomerSelector from "@/components/BookingCustomerSelector";
 
 import { useEffect, useMemo, useState } from "react";
@@ -66,6 +68,8 @@ function initialForm() {
 }
 
 export default function ManualBookingModal({ open, cashierName, onClose, onCreated, onError, onWarning }) {
+  const [venue, setVenue] = useState("function_room");
+  const [outdoorSaving, setOutdoorSaving] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -73,6 +77,7 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
 
   useEffect(() => {
     if (!open) return;
+    setVenue("function_room");
     setForm(initialForm());
     let active = true;
     setPackageLoading(true);
@@ -163,17 +168,25 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
   }
 
   return (
-    <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm" onClick={() => !loading && onClose?.()}>
+    <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm" onClick={() => !loading && !outdoorSaving && onClose?.()}>
       <div className="max-h-[calc(100vh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-rose-100 bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-widest text-[#FC687D]">POS Manual Booking</p>
-            <h2 className="text-lg font-black text-slate-800">Create Function Room Booking</h2>
-            <p className="mt-1 text-xs text-slate-500">Created by {cashierName || "current POS account"}. Start times are selectable per hour.</p>
+            <h2 className="text-lg font-black text-slate-800">Create Booking</h2>
+            <p className="mt-1 text-xs text-slate-500">Created by {cashierName || "current POS account"}.</p>
           </div>
-          <button type="button" disabled={loading} onClick={() => onClose?.()} className="h-9 w-9 rounded-full bg-slate-50 text-sm font-bold text-slate-500 disabled:opacity-50">X</button>
+          <button type="button" disabled={loading || outdoorSaving} onClick={() => onClose?.()} className="h-9 w-9 rounded-full bg-slate-50 text-sm font-bold text-slate-500 disabled:opacity-50">X</button>
         </div>
 
+        <BookingVenueSelect value={venue} onChange={setVenue} disabled={loading || outdoorSaving} />
+        {venue === "outdoor_event" ? (
+          <OutdoorEventBookingForm onBusyChange={setOutdoorSaving} onCreated={() => {
+            onCreated?.({ venue: "outdoor_event" });
+            onClose?.();
+          }} />
+        ) : (
+          <div className="mt-4">
 <BookingCustomerSelector value={form.customer_account} disabled={loading} onChange={(account) => setForm((current) => ({ ...current, customer_account: account, customer_name: account?.name || current.customer_name, email: account?.email || current.email, contact_number: account?.phone || current.contact_number }))} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Customer Name"><input value={form.customer_name} onChange={(e) => setForm((p) => ({ ...p, customer_name: e.target.value }))} className="field" /></Field>
@@ -214,6 +227,8 @@ export default function ManualBookingModal({ open, cashierName, onClose, onCreat
           <button type="button" disabled={loading} onClick={() => onClose?.()} className="h-11 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold uppercase tracking-wider text-slate-500 disabled:opacity-50">Cancel</button>
           <button type="button" disabled={loading || packageLoading} onClick={saveBooking} className="h-11 flex-1 rounded-xl bg-[#FC687D] text-xs font-black uppercase tracking-wider text-white disabled:opacity-50">{loading ? "Saving..." : "Create Booking"}</button>
         </div>
+          </div>
+        )}
       </div>
       <style jsx>{`
         :global(.field) { width: 100%; border: 1px solid rgb(226 232 240); border-radius: 0.75rem; background: rgb(248 250 252); padding: 0.7rem 0.75rem; font-size: 0.875rem; color: rgb(30 41 59); }

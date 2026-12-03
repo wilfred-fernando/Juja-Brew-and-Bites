@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatDate } from "@/lib/dateFormat";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
+import BookingVenueSelect from "@/components/BookingVenueSelect";
+import OutdoorEventBookingForm from "@/components/OutdoorEventBookingForm";
+import { BookingCalendar } from "@/components/pos/BookingCalendarModal";
 import { createManualBooking } from "@/lib/bookings/createManualBooking";
 import { adjustedBookingHours } from "@/lib/bookings/slots.mjs";
 import { isDecemberBooking } from "@/lib/bookings/decemberPolicy.mjs";
@@ -350,6 +353,10 @@ export default function AdminBookingsDashboard() {
 
   const [editModal, setEditModal] = useState(null);
   const [editLoading, setEditLoading] = useState(false);
+  const [manualVenue, setManualVenue] = useState("function_room");
+  const [outdoorSaving, setOutdoorSaving] = useState(false);
+  const [outdoorCalendarAnchor, setOutdoorCalendarAnchor] = useState(null);
+  const [calendarVenue, setCalendarVenue] = useState("function_room");
   const [manualModal, setManualModal] = useState(null);
   const [manualLoading, setManualLoading] = useState(false);
   const [paymentSelections, setPaymentSelections] = useState({});
@@ -1007,6 +1014,7 @@ export default function AdminBookingsDashboard() {
   }
 
   function openManualModal(prefill = {}) {
+    setManualVenue("function_room");
     setManualModal({
       customer_name: "",
       event_type: "",
@@ -1392,6 +1400,12 @@ export default function AdminBookingsDashboard() {
 
           {/* CALENDAR */}
           {view === "calendar" && (
+            <BookingVenueSelect value={calendarVenue} onChange={setCalendarVenue} />
+          )}
+          {view === "calendar" && calendarVenue === "outdoor_event" && (
+            <BookingCalendar key={outdoorCalendarAnchor?.key} venue="outdoor_event" manageOutdoor initialMonthKey={outdoorCalendarAnchor?.month} />
+          )}
+          {view === "calendar" && calendarVenue === "function_room" && (
             <div className="space-y-4">
               <section className="rounded-[24px] border border-emerald-950/10 bg-[#fffdf8] p-4 shadow-sm md:p-5">
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -2034,16 +2048,26 @@ export default function AdminBookingsDashboard() {
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-slate-500">Admin Manual Encoding</p>
                 <h3 className="text-lg font-semibold text-slate-800">Create Booking Details</h3>
-                <p className="text-xs text-slate-500 mt-1">End time auto-calculates: 3 hours + extension.</p>
               </div>
               <button
                 className="w-9 h-9 rounded-full bg-slate-50 hover:bg-slate-100 flex items-center justify-center"
-                onClick={() => !manualLoading && setManualModal(null)}
+                disabled={manualLoading || outdoorSaving}
+                onClick={() => setManualModal(null)}
               >
                 ×
               </button>
             </div>
 
+            <BookingVenueSelect value={manualVenue} onChange={setManualVenue} disabled={manualLoading || outdoorSaving} />
+            {manualVenue === "outdoor_event" ? (
+              <OutdoorEventBookingForm onBusyChange={setOutdoorSaving} onCreated={(month) => {
+                setManualModal(null);
+                setCalendarVenue("outdoor_event");
+                setView("calendar");
+                setOutdoorCalendarAnchor((anchor) => ({ month, key: (anchor?.key ?? 0) + 1 }));
+              }} />
+            ) : (
+              <div className="mt-4">
 <BookingCustomerSelector value={manualModal.customer_account} disabled={manualLoading} onChange={(account) => setManualModal((current) => ({ ...current, customer_account: account, customer_name: account?.name || current.customer_name, email: account?.email || current.email, contact_number: account?.phone || current.contact_number }))} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
@@ -2219,6 +2243,8 @@ export default function AdminBookingsDashboard() {
                 {manualLoading ? "Saving..." : "Create Booking"}
               </button>
             </div>
+              </div>
+            )}
           </div>
         </div>
       )}
