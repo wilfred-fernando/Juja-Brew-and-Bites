@@ -326,13 +326,25 @@ export default function LoyaltyAdminPage() {
       return;
     }
 
+    let stampsByMember = {};
+    try {
+      const stampResponse = await fetch("/api/admin/loyalty-stamps", { cache: "no-store" });
+      const stampPayload = await stampResponse.json();
+      if (!stampResponse.ok) throw new Error(stampPayload?.error || "Unable to load stamp totals.");
+      stampsByMember = stampPayload.stampsByMember || {};
+    } catch (stampError) {
+      console.error("Unable to load loyalty stamp totals:", stampError);
+      setNotice(`Unable to load stamp totals: ${stampError?.message || "Unknown error"}`);
+    }
+
     const resetRows = await Promise.all((data || []).map(async (row) => {
       try {
         const result = await resetMemberPointsIfExpired(supabase, row);
-        return result.member || row;
+        const member = result.member || row;
+        return { ...member, stamp_total: stampsByMember[member.id] ?? null };
       } catch (resetErr) {
         console.warn("Annual loyalty point reset skipped:", resetErr);
-        return applyAnnualPointResetToMember(row);
+        return { ...applyAnnualPointResetToMember(row), stamp_total: stampsByMember[row.id] ?? null };
       }
     }));
 
@@ -1056,6 +1068,8 @@ export default function LoyaltyAdminPage() {
             Available: <span className="font-mono">{availPts}</span>
             {" | "}
             Visits: <span className="font-mono">{visits}</span>
+            {" | "}
+            Stamps collected: <span className="font-mono">{member.stamp_total ?? "—"}</span>
           </p>
 
           <p className="mt-1 text-xs text-slate-500">
