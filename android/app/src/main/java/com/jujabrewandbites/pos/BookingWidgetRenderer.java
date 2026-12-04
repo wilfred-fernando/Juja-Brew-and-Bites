@@ -124,7 +124,7 @@ final class BookingWidgetRenderer {
             }
             v.setTextViewText(res(c,"id","widget_selected"),selected+" · Philippine time");
             v.removeAllViews(res(c,"id","widget_bookings"));List<JSONObject> agenda=forDay(bookings,selected,now);
-            int visible=agenda.size();
+            int visible=Math.min(agenda.size(),Math.max(1,Math.min(6,(height-206)/88)));
             v.setViewVisibility(res(c,"id","widget_empty"),!connected||!state.has("payload")||agenda.isEmpty()?View.VISIBLE:View.GONE);
             v.setTextViewText(res(c,"id","widget_empty"),!connected?"Open POS and sign in":!state.has("payload")?"Refreshing bookings…":"No upcoming bookings this day");
             v.setOnClickPendingIntent(res(c,"id","widget_empty"),open(c));
@@ -133,6 +133,7 @@ final class BookingWidgetRenderer {
                 v.addView(res(c,"id","widget_bookings"),item);
             }
             long updated=state.optLong("updated");String footer=updated==0?"Open POS to connect · Philippine time":(now-updated>45*60000?"Saved schedule · ":"Updated ")+format(updated,"MMM d, h:mm a");
+            if(dayMode&&agenda.size()>visible)footer="+"+(agenda.size()-visible)+" more in POS · "+footer;
             v.setTextViewText(res(c,"id","widget_updated"),footer);v.setOnClickPendingIntent(res(c,"id","widget_updated"),open(c));
             synchronized(BookingWidgetStore.class) {
                 JSONObject current=BookingWidgetStore.read(c);

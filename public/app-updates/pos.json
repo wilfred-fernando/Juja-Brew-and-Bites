@@ -1,7 +1,7 @@
 {
   "app": "pos",
-  "latestVersion": "2.5",
-  "latestBuild": 21,
-  "apkUrl": "https://files.jujabrewandbites.com/apk-downloads/juja-pos-v2.5.apk",
-  "releaseNotes": "Adds separate Function Room, Outdoor Events and Advance Orders home-screen widgets, and shows complete booking names in the calendar and day agenda."
+  "latestVersion": "2.6",
+  "latestBuild": 22,
+  "apkUrl": "https://files.jujabrewandbites.com/apk-downloads/juja-pos-v2.6.apk",
+  "releaseNotes": "Fixes Android widget installation and retains separate Function Room, Outdoor Events and Advance Orders widgets with full booking names."
 }
