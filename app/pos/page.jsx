@@ -9535,6 +9535,42 @@ export default function POSPage() {
     showToast("success", "Ticket Resumed", "Continue the order.");
   }
 
+  async function handleAdvanceOrderTicket(booking) {
+    if (!requireOpenTicketShift()) return;
+    if (booking.source_type === "advance_order") {
+      const { data: order, error } = await supabase.from("web_orders")
+        .select("*")
+        .eq("id", booking.id)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!order) throw new Error("This web order is unavailable at the current branch.");
+      if (cart.length && activeWebOrderId !== order.id && !window.confirm("Replace the current cart with this web order?")) return;
+      if (editAcceptedWebOrder(order)) setBookingCalendarOpen(false);
+      return;
+    }
+    const { data, error } = await supabase.rpc("create_pos_advance_order_ticket", {
+      p_entry_id: booking.id,
+      p_store_id: String(storeId),
+    });
+    if (error) throw error;
+    const { ticket, created } = data;
+    if (created) {
+      const kitchenItems = getKitchenPrinterGroupItems(enrichOrderItemsForKds(ticket.items));
+      if (kitchenItems.length) {
+        const { error: kitchenError } = await appendKdsTicketItems(supabase, {
+          sourceType: "pos",
+          order: { ...ticket, customer_name: data.customer, dining_option: ticket.order_type || booking.event_type },
+          items: kitchenItems,
+          status: "preparing",
+        });
+        if (kitchenError) showToast("warn", "Ticket Saved", "Kitchen sync needs attention.");
+      }
+    }
+    await fetchSavedTickets(storeId);
+    showToast("success", created ? "Advance Order Ticket Created" : "Advance Order Ticket Already Exists", "Find the ticket in Saved Tickets.");
+  }
+
   async function handleSaveTicket() {
     if (!requireOpenTicketShift()) return;
     if (savingTicket) return;
@@ -10662,6 +10698,7 @@ export default function POSPage() {
         open={bookingCalendarOpen}
         onClose={() => setBookingCalendarOpen(false)}
         onError={(message) => showToast("error", "Calendar Failed", message)}
+        onAdvanceOrderTicket={handleAdvanceOrderTicket}
       />
       <BookingReminders storeId={storeId} enabled={Boolean(currentUserId && storeId)} />
 

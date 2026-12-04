@@ -84,22 +84,23 @@ function outdoorTimeLabel(booking, dayISO) {
   return `${timeLabel(start)}–${timeLabel(end)}`;
 }
 
-export default function BookingCalendarModal({ open, onClose, onError, storeId }) {
+export default function BookingCalendarModal({ open, onClose, onError, storeId, onAdvanceOrderTicket }) {
   const [venue, setVenue] = useState("function_room");
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
-      <BookingCalendar venue={venue} onVenueChange={setVenue} onClose={onClose} onError={onError} storeId={storeId} />
+      <BookingCalendar venue={venue} onVenueChange={setVenue} onClose={onClose} onError={onError} storeId={storeId} onAdvanceOrderTicket={onAdvanceOrderTicket} />
     </div>
   );
 }
 
-export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor, storeId }) {
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor, storeId, onAdvanceOrderTicket }) {
   const outdoor = venue === "outdoor_event";
   const advance = venue === "advance_order";
   const [updateCount, setUpdateCount] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [ticketAction, setTicketAction] = useState(null);
   const [monthKey, setMonthKey] = useState(() => initialMonthKey || manilaMonthKey());
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -194,6 +195,18 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
     }
   }
 
+  async function handleAdvanceOrderTicket(booking) {
+    setTicketAction(booking.id);
+    setActionError("");
+    try {
+      await onAdvanceOrderTicket(booking);
+    } catch (error) {
+      setActionError(error.message || "Unable to open the advance order ticket.");
+    } finally {
+      setTicketAction(null);
+    }
+  }
+
   return (
     <div className={onClose
       ? "flex max-h-[calc(100vh-1rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-2xl sm:max-h-[calc(100vh-2rem)]"
@@ -251,6 +264,13 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${booking.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
                         {booking.payment_status === "paid" ? "Paid" : "Pending"}
                       </span>
+                      {onAdvanceOrderTicket && (
+                        <button type="button" disabled={ticketAction !== null || !storeId || (booking.source_type === "quotation" && !booking.items?.length)}
+                          onClick={() => handleAdvanceOrderTicket(booking)}
+                          className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 disabled:opacity-50">
+                          {ticketAction === booking.id ? "Working…" : booking.source_type === "quotation" ? "Create ticket" : "Open order"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
