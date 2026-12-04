@@ -39,9 +39,17 @@
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
         <receiver android:name="com.jujabrewandbites.pos.CustomerOrderDismissReceiver" android:exported="false" />
-        <receiver android:name="com.jujabrewandbites.pos.BookingWidgetProvider" android:enabled="${posWidgetEnabled}" android:exported="false" android:label="JUJA Booking Calendar">
+        <receiver android:name="com.jujabrewandbites.pos.BookingWidgetProvider" android:enabled="${posWidgetEnabled}" android:exported="false" android:label="@string/booking_calendar_widget_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/booking_widget_info" />
+        </receiver>
+        <receiver android:name="com.jujabrewandbites.pos.OutdoorEventWidgetProvider" android:enabled="${posWidgetEnabled}" android:exported="false" android:label="@string/outdoor_event_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/outdoor_event_widget_info" />
+        </receiver>
+        <receiver android:name="com.jujabrewandbites.pos.AdvanceOrderWidgetProvider" android:enabled="${posWidgetEnabled}" android:exported="false" android:label="@string/advance_order_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/advance_order_widget_info" />
         </receiver>
         <service android:name="com.jujabrewandbites.pos.BookingWidgetJob" android:enabled="${posWidgetEnabled}" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
 

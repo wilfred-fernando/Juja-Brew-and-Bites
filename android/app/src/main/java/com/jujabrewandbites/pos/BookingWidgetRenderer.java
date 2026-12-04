@@ -13,10 +13,12 @@ import org.json.JSONObject;
 
 final class BookingWidgetRenderer {
     static int firstSundayOffset(Calendar month) { return month.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY; }
-    private static String status(JSONObject b) { return "pending".equals(b.optString("status")) ? "PENDING" : "CONFIRMED"; }
+    private static String status(JSONObject b) { return "pending".equalsIgnoreCase(b.optString("status")) ? "PENDING" : "CONFIRMED"; }
     private static RemoteViews card(Context c,JSONObject b,boolean compact,boolean showTime,boolean payment) {
         RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout",compact ? "booking_widget_card_compact" : "booking_widget_booking"));
         boolean pending="PENDING".equals(status(b));
+        String kind=b.optString("source_type",KIND_FUNCTION_ROOM);
+        boolean advance=kind.equals(KIND_ADVANCE_ORDER)||kind.equals("advance_order_quotation");
         v.setInt(res(c,"id","widget_booking"),"setBackgroundResource",res(c,"drawable",pending ? "booking_widget_pending" : "booking_widget_confirmed"));
         v.setTextViewText(res(c,"id","widget_name"),b.optString("customer_name","Booking"));
         v.setTextViewText(res(c,"id","widget_time"),format(instant(b.optString("start_at")),"h:mm a")+"–"+format(instant(b.optString("end_at")),"h:mm a"));
@@ -25,10 +27,21 @@ final class BookingWidgetRenderer {
             v.setTextViewText(res(c,"id","widget_status"),status(b));
             v.setTextColor(res(c,"id","widget_status"),Color.parseColor(pending?"#0369A1":"#047857"));
             v.setInt(res(c,"id","widget_status"),"setBackgroundColor",Color.parseColor(pending?"#BAE6FD":"#A7F3D0"));
-            v.setTextViewText(res(c,"id","widget_package"),b.optString("package_name","Package "+b.optInt("package_id"))+" · "+b.optInt("guest_count")+" guests");
-            v.setTextViewText(res(c,"id","widget_event"),b.optString("event_type","Event"));
+            String detail = kind.equals(KIND_FUNCTION_ROOM)
+                ? b.optString("package_name","Package "+b.optInt("package_id"))+" · "+b.optInt("guest_count")+" guests"
+                : kind.equals(KIND_OUTDOOR_EVENT)
+                    ? b.optString("event_type","Outdoor event")+" · "+b.optInt("guest_count")+" guests"
+                    : b.optString("event_type","Advance order");
+            v.setTextViewText(res(c,"id","widget_package"),detail);
+            v.setTextViewText(res(c,"id","widget_event"),kind.equals(KIND_FUNCTION_ROOM)
+                ? b.optString("event_type","Event")
+                : kind.equals(KIND_OUTDOOR_EVENT) ? "Outdoor event"
+                : "advance_order_quotation".equals(kind) ? "Saved quotation" : "Advance order");
             String p=b.optString("payment_status");
-            v.setTextViewText(res(c,"id","widget_payment"),p.equals("approved")?"Payment approved":p.equals("waived")?"Reservation fee waived":"Payment pending");
+            String paymentText=advance
+                ? "paid".equalsIgnoreCase(p)?"Paid":"Payment pending"
+                : p.equals("approved")?"Payment approved":p.equals("waived")?"Reservation fee waived":"Payment pending";
+            v.setTextViewText(res(c,"id","widget_payment"),paymentText);
             v.setViewVisibility(res(c,"id","widget_payment"),payment?View.VISIBLE:View.GONE);
             if(payment) {
                 v.setTextViewTextSize(res(c,"id","widget_name"),android.util.TypedValue.COMPLEX_UNIT_SP,12);
@@ -48,9 +61,12 @@ final class BookingWidgetRenderer {
             Calendar month=monthNow();month.add(Calendar.MONTH,offset);
             String prefix=format(month.getTimeInMillis(),"yyyy-MM"),selected=BookingWidgetStore.prefs(c).getString("day:"+widget,today);
             boolean dayMode=BookingWidgetStore.prefs(c).getBoolean("mode:"+widget,false);
+            String kind=BookingWidgetStore.prefs(c).getString("kind:"+widget,KIND_FUNCTION_ROOM);
             if(!dayMode && !selected.startsWith(prefix))selected=prefix+"-01";
             JSONObject state=BookingWidgetStore.read(c);boolean connected=!state.optString("token").isEmpty();
-            JSONArray bookings=state.optJSONObject("payload")==null?new JSONArray():state.getJSONObject("payload").optJSONArray("bookings");
+            JSONObject payload=state.optJSONObject("payload");
+            JSONObject calendars=payload==null?null:payload.optJSONObject("calendars");
+            JSONArray bookings=calendars==null?(payload==null?null:payload.optJSONArray("bookings")):calendars.optJSONArray(kind);
             if(bookings==null)bookings=new JSONArray();
             int confirmed=0,pending=0;
             for(int i=0;i<bookings.length();i++) {
@@ -61,8 +77,13 @@ final class BookingWidgetRenderer {
                 }
             }
             RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","booking_widget"));
+            String title=kind.equals(KIND_OUTDOOR_EVENT)?"Outdoor Event Calendar":kind.equals(KIND_ADVANCE_ORDER)?"Advance Order Calendar":"Booking Calendar";
+            String subtitle=kind.equals(KIND_OUTDOOR_EVENT)?"Pending and confirmed outdoor events":kind.equals(KIND_ADVANCE_ORDER)?"Scheduled advance orders": "Pending and confirmed upcoming bookings";
+            String totalLabel=kind.equals(KIND_OUTDOOR_EVENT)?"EVENTS ":kind.equals(KIND_ADVANCE_ORDER)?"ORDERS ":"BOOKINGS ";
+            v.setTextViewText(res(c,"id","widget_title"),title);
+            v.setTextViewText(res(c,"id","widget_subtitle"),subtitle);
             v.setTextViewText(res(c,"id","widget_month"),format(month.getTimeInMillis(),"MMMM yyyy"));
-            v.setTextViewText(res(c,"id","widget_total"),"BOOKINGS "+(confirmed+pending));
+            v.setTextViewText(res(c,"id","widget_total"),totalLabel+(confirmed+pending));
             v.setTextViewText(res(c,"id","widget_confirmed"),"CONFIRMED "+confirmed);
             v.setTextViewText(res(c,"id","widget_pending"),"PENDING "+pending);
             v.setOnClickPendingIntent(res(c,"id","widget_title"),open(c));
@@ -87,14 +108,15 @@ final class BookingWidgetRenderer {
                 for(int col=0;col<7;col++) {
                     String date=format(grid.getTimeInMillis(),"yyyy-MM-dd");boolean inMonth=date.startsWith(prefix);
                     RemoteViews cell=new RemoteViews(c.getPackageName(),res(c,"layout","booking_widget_cell"));
-                    List<JSONObject> rows=forDay(bookings,date,now);int limit=full&&rowHeight>=150?2:1;
-                    String label=String.valueOf(grid.get(Calendar.DAY_OF_MONTH));if(rows.size()>limit)label+=" · "+rows.size();
+                    List<JSONObject> rows=forDay(bookings,date,now);int limit=rows.size();
+                    String label=String.valueOf(grid.get(Calendar.DAY_OF_MONTH));if(rows.size()>1)label+=" · "+rows.size();
                     cell.setTextViewText(res(c,"id","widget_day"),label);
                     cell.setTextColor(res(c,"id","widget_day"),Color.parseColor(!inMonth?"#CBD5E1":date.equals(today)?"#047857":"#334155"));
                     cell.setInt(res(c,"id","widget_day_cell"),"setBackgroundResource",res(c,"drawable",!inMonth?"booking_widget_cell_muted":"booking_widget_cell"));
                     if(rowHeight<30 && !rows.isEmpty())cell.setInt(res(c,"id","widget_day_cell"),"setBackgroundResource",res(c,"drawable","PENDING".equals(status(rows.get(0)))?"booking_widget_pending":"booking_widget_confirmed"));
                     cell.setOnClickPendingIntent(res(c,"id","widget_day_cell"),action(c,widget,"day",date));
-                    cell.setContentDescription(res(c,"id","widget_day_cell"),date+", "+rows.size()+" bookings");
+                    StringBuilder names=new StringBuilder();for(JSONObject booking:rows){if(names.length()>0)names.append(", ");names.append(booking.optString("customer_name","Booking"));}
+                    cell.setContentDescription(res(c,"id","widget_day_cell"),date+", "+rows.size()+" bookings"+(names.length()>0?": "+names:""));
                     if(rowHeight>=30)for(int n=0;n<Math.min(limit,rows.size());n++)cell.addView(res(c,"id","widget_cell_bookings"),card(c,rows.get(n),!full,rowHeight>=44,false));
                     week.addView(res(c,"id","widget_week"),cell);grid.add(Calendar.DAY_OF_MONTH,1);
                 }
@@ -102,7 +124,7 @@ final class BookingWidgetRenderer {
             }
             v.setTextViewText(res(c,"id","widget_selected"),selected+" · Philippine time");
             v.removeAllViews(res(c,"id","widget_bookings"));List<JSONObject> agenda=forDay(bookings,selected,now);
-            int visible=Math.max(1,Math.min(6,(height-206)/88));
+            int visible=agenda.size();
             v.setViewVisibility(res(c,"id","widget_empty"),!connected||!state.has("payload")||agenda.isEmpty()?View.VISIBLE:View.GONE);
             v.setTextViewText(res(c,"id","widget_empty"),!connected?"Open POS and sign in":!state.has("payload")?"Refreshing bookings…":"No upcoming bookings this day");
             v.setOnClickPendingIntent(res(c,"id","widget_empty"),open(c));
@@ -111,7 +133,6 @@ final class BookingWidgetRenderer {
                 v.addView(res(c,"id","widget_bookings"),item);
             }
             long updated=state.optLong("updated");String footer=updated==0?"Open POS to connect · Philippine time":(now-updated>45*60000?"Saved schedule · ":"Updated ")+format(updated,"MMM d, h:mm a");
-            if(dayMode&&agenda.size()>visible)footer="+"+(agenda.size()-visible)+" more in POS · "+footer;
             v.setTextViewText(res(c,"id","widget_updated"),footer);v.setOnClickPendingIntent(res(c,"id","widget_updated"),open(c));
             synchronized(BookingWidgetStore.class) {
                 JSONObject current=BookingWidgetStore.read(c);

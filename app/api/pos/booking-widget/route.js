@@ -39,8 +39,32 @@ export async function GET(req) {
   try {
     const token = bearer(req);
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return json({ error: 'Open POS to reconnect the widget.' }, 401);
-    const calendar = new URL(req.url).searchParams.get('calendar') === '1';
-    const { data, error } = await adminClient().rpc(calendar ? 'read_pos_booking_calendar_widget' : 'read_pos_booking_widget', { p_token_hash: hash(token) });
+    const params = new URL(req.url).searchParams;
+    const calendar = params.get('calendar') === '1';
+    const kind = params.get('kind') || 'function_room';
+    const client = adminClient();
+    let data, error;
+    if (calendar && kind === 'all') {
+      const kinds = ['function_room', 'outdoor_event', 'advance_order'];
+      const responses = await Promise.all(kinds.map(p_kind => client.rpc('read_pos_booking_calendar_widget_v2', {
+        p_token_hash: hash(token), p_kind,
+      })));
+      const failed = responses.find(response => response.error);
+      if (failed) throw failed.error;
+      if (responses.some(response => !response.data)) return json({ error: 'Open POS to reconnect the widget.' }, 401);
+      data = {
+        store_id: responses[0].data.store_id,
+        calendars: Object.fromEntries(kinds.map((value, index) => [value, responses[index].data?.bookings || []])),
+        generated_at: responses[0].data.generated_at,
+      };
+    } else if (calendar) {
+      if (!['function_room', 'outdoor_event', 'advance_order'].includes(kind)) return json({ error: 'Choose a supported calendar widget.' }, 400);
+      ({ data, error } = await client.rpc('read_pos_booking_calendar_widget_v2', {
+        p_token_hash: hash(token), p_kind: kind,
+      }));
+    } else {
+      ({ data, error } = await client.rpc('read_pos_booking_widget', { p_token_hash: hash(token) }));
+    }
     if (error) throw error;
     return data ? json(data) : json({ error: 'Open POS to reconnect the widget.' }, 401);
   } catch { return json({ error: 'Booking refresh unavailable.' }, 503); }

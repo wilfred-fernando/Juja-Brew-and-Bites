@@ -11,7 +11,7 @@ public class BookingWidgetJob extends JobService {
     private static final int PERIODIC = 21081, IMMEDIATE = 21082;
     static void schedule(Context c, boolean immediate) {
         if (!BookingWidgetStore.isPos(c) || BookingWidgetStore.read(c).optString("token").isEmpty()) return;
-        if (android.appwidget.AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c,BookingWidgetProvider.class)).length == 0) return;
+        if (!BookingWidgetProvider.hasWidgets(c)) return;
         JobScheduler scheduler = c.getSystemService(JobScheduler.class);
         ComponentName component = new ComponentName(c, BookingWidgetJob.class);
         if (scheduler.getPendingJob(PERIODIC) == null) scheduler.schedule(new JobInfo.Builder(PERIODIC, component)

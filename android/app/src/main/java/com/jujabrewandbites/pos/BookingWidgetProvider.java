@@ -20,6 +20,8 @@ import java.util.TimeZone;
 
 public class BookingWidgetProvider extends AppWidgetProvider {
     static final String ACTION = "com.jujabrewandbites.pos.BOOKING_WIDGET";
+    static final String KIND_FUNCTION_ROOM = "function_room", KIND_OUTDOOR_EVENT = "outdoor_event", KIND_ADVANCE_ORDER = "advance_order";
+    private static final Class<?>[] PROVIDERS = { BookingWidgetProvider.class, OutdoorEventWidgetProvider.class, AdvanceOrderWidgetProvider.class };
     static final TimeZone ZONE = TimeZone.getTimeZone("Asia/Manila");
     static int res(Context c, String type, String name) { return c.getResources().getIdentifier(name, type, c.getPackageName()); }
     static String format(long time, String pattern) { SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.ENGLISH); f.setTimeZone(ZONE); return f.format(new Date(time)); }
@@ -53,16 +55,27 @@ public class BookingWidgetProvider extends AppWidgetProvider {
         Intent intent = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(c, 21080, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
+    protected String widgetKind() { return KIND_FUNCTION_ROOM; }
+    static boolean hasWidgets(Context c) {
+        if (!BookingWidgetStore.isPos(c)) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(c);
+        for (Class<?> provider : PROVIDERS) if (manager.getAppWidgetIds(new ComponentName(c, provider)).length > 0) return true;
+        return false;
+    }
     static void renderAll(Context c) {
         if (!BookingWidgetStore.isPos(c)) return;
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        for (int id : manager.getAppWidgetIds(new ComponentName(c, BookingWidgetProvider.class))) render(c, manager, id);
+        for (Class<?> provider : PROVIDERS) for (int id : manager.getAppWidgetIds(new ComponentName(c, provider))) render(c, manager, id);
     }
     static void render(Context c, AppWidgetManager manager, int widget) { BookingWidgetRenderer.render(c,manager,widget); }
-    @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { for (int id:ids) render(c,m,id); BookingWidgetJob.schedule(c,true); }
+    @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        for (int id : ids) BookingWidgetStore.prefs(c).edit().putString("kind:" + id, widgetKind()).apply();
+        for (int id : ids) render(c,m,id);
+        BookingWidgetJob.schedule(c,true);
+    }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options) { render(c,m,id); }
-    @Override public void onDisabled(Context c) { BookingWidgetJob.cancel(c); }
-    @Override public void onDeleted(Context c,int[] ids) { for(int id:ids) BookingWidgetStore.prefs(c).edit().remove("month:"+id).remove("day:"+id).remove("mode:"+id).apply(); }
+    @Override public void onDisabled(Context c) { if (!hasWidgets(c)) BookingWidgetJob.cancel(c); }
+    @Override public void onDeleted(Context c,int[] ids) { for(int id:ids) BookingWidgetStore.prefs(c).edit().remove("month:"+id).remove("day:"+id).remove("mode:"+id).remove("kind:"+id).apply(); }
     @Override public void onReceive(Context c,Intent intent) {
         super.onReceive(c,intent); if (!ACTION.equals(intent.getAction()) || !BookingWidgetStore.isPos(c)) return;
         int widget = intent.getIntExtra("widget",-1); if(widget<0) return;

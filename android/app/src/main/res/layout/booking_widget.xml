@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/booking_widget_background" android:padding="10dp">
  <TextView android:layout_width="match_parent" android:layout_height="12dp" android:text="VIEW ONLY" android:textStyle="bold" android:textSize="8sp" android:textColor="#475569" />
  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="24dp" android:text="Booking Calendar" android:textStyle="bold" android:textSize="17sp" android:textColor="#0F172A" />
- <TextView android:layout_width="match_parent" android:layout_height="14dp" android:text="Pending and confirmed upcoming bookings" android:textSize="9sp" android:textColor="#475569" />
+ <TextView android:id="@+id/widget_subtitle" android:layout_width="match_parent" android:layout_height="14dp" android:text="Pending and confirmed upcoming bookings" android:textSize="9sp" android:textColor="#475569" />
  <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal" android:gravity="center_vertical">
   <TextView android:id="@+id/widget_month" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Booking calendar" android:textStyle="bold" android:textSize="13sp" android:textColor="#0F172A" />
   <TextView android:id="@+id/widget_prev" android:layout_width="30dp" android:layout_height="30dp" android:gravity="center" android:text="←" android:contentDescription="Previous month" android:background="@drawable/booking_widget_cell" android:textSize="16sp" android:textColor="#334155" />
@@ -23,7 +23,9 @@
   <TextView android:id="@+id/widget_back" android:layout_width="match_parent" android:layout_height="28dp" android:text="← Back to month" android:gravity="center_vertical" android:textSize="11sp" android:textColor="#047857" />
   <TextView android:id="@+id/widget_selected" android:layout_width="match_parent" android:layout_height="24dp" android:textSize="12sp" android:textStyle="bold" android:textColor="#334155" />
   <TextView android:id="@+id/widget_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:textSize="12sp" android:textColor="#64748B" />
-  <LinearLayout android:id="@+id/widget_bookings" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" />
+  <ScrollView android:id="@+id/widget_booking_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="false">
+   <LinearLayout android:id="@+id/widget_bookings" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+  </ScrollView>
  </LinearLayout>
  <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="16dp" android:singleLine="true" android:ellipsize="end" android:text="Open POS to connect · Philippine time" android:textSize="9sp" android:textColor="#64748B" />
 </LinearLayout>

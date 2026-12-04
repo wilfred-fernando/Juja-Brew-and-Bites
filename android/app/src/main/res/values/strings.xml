@@ -4,4 +4,10 @@
     <string name="title_activity_main">JUJA Pos</string>
     <string name="package_name">com.jujabrewandbites.pos</string>
     <string name="custom_url_scheme">com.jujabrewandbites.pos</string>
+    <string name="booking_calendar_widget_name">JUJA Booking Calendar</string>
+    <string name="outdoor_event_widget_name">JUJA Outdoor Events</string>
+    <string name="advance_order_widget_name">JUJA Advance Orders</string>
+    <string name="booking_widget_description">Upcoming function room bookings by month</string>
+    <string name="outdoor_event_widget_description">Upcoming outdoor event bookings by month</string>
+    <string name="advance_order_widget_description">Upcoming advance orders by month</string>
 </resources>
