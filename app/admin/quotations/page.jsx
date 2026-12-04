@@ -128,6 +128,7 @@ export default function QuotationsPage() {
   const [orderDate, setOrderDate] = useState("");
   const [orderTime, setOrderTime] = useState("");
   const [fulfillment, setFulfillment] = useState("Pickup");
+  const [paymentStatus, setPaymentStatus] = useState("pending");
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
   const [itemId, setItemId] = useState("");
@@ -192,7 +193,7 @@ export default function QuotationsPage() {
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
   const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, total };
   const draft = { customer: customer.trim(), store_id: storeId || null, branch_name: branchName || null,
-    order_date: orderDate || null, order_time: orderTime || null, fulfillment, notes, lines };
+    order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines };
   const signature = JSON.stringify(draft);
   const dirty = savedQuote
     ? signature !== savedQuote.signature
@@ -206,13 +207,15 @@ export default function QuotationsPage() {
     setOrderDate(row?.order_date || "");
     setOrderTime(time);
     setFulfillment(row?.fulfillment || "Pickup");
+    setPaymentStatus(row?.payment_status === "paid" ? "paid" : "pending");
     setNotes(row?.notes || "");
     setLines(row?.lines || []);
     setSearch("");
     setItemId("");
     setSavedQuote(row ? { id: row.id, updatedAt: row.updated_at, signature: JSON.stringify({
       customer: row.customer, store_id: row.store_id, branch_name: row.branch_name,
-      order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment, notes: row.notes, lines: row.lines,
+      order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment,
+      payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines,
     }) } : null);
   }
 
@@ -322,6 +325,9 @@ export default function QuotationsPage() {
               <label className="text-sm font-medium">Order time (optional)<input className={field} type="time" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} /></label>
               <label className="text-sm font-medium">Fulfillment<select className={field} value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
                 <option>Pickup</option><option>Delivery</option><option>Dine-in</option><option>Function room</option>
+              </select></label>
+              <label className="text-sm font-medium">Payment status<select className={field} value={paymentStatus} onChange={(event) => setPaymentStatus(event.target.value)}>
+                <option value="pending">Pending</option><option value="paid">Paid</option>
               </select></label>
             </div>
             {lines.length > 0 && <p className="text-xs text-slate-600">Remove the quoted items to change the branch.</p>}

@@ -244,9 +244,14 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       )}
                       {booking.notes && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{booking.notes}</p>}
                     </div>
-                    <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${booking.source_type === "quotation" ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-800"}`}>
-                      {booking.source_type === "quotation" ? "Quotation" : booking.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${booking.source_type === "quotation" ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-800"}`}>
+                        {booking.source_type === "quotation" ? "Quotation" : booking.status}
+                      </span>
+                      <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${booking.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                        {booking.payment_status === "paid" ? "Paid" : "Pending"}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ))}
