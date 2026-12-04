@@ -1,7 +1,7 @@
-export default function BookingVenueSelect({ value, onChange, disabled }) {
+export default function BookingVenueSelect({ value, onChange, disabled, includeAdvanceOrder = false }) {
   return (
     <label className="block text-xs font-semibold text-slate-700">
-      Venue
+      {includeAdvanceOrder ? "Calendar" : "Venue"}
       <select
         value={value}
         disabled={disabled}
@@ -10,6 +10,7 @@ export default function BookingVenueSelect({ value, onChange, disabled }) {
       >
         <option value="function_room">Function Room</option>
         <option value="outdoor_event">Outdoor Event</option>
+        {includeAdvanceOrder && <option value="advance_order">Advance Order</option>}
       </select>
     </label>
   );

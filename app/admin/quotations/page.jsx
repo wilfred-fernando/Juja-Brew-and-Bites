@@ -255,6 +255,14 @@ export default function QuotationsPage() {
       }
       setSavedQuote({ id: data.id, updatedAt: data.updated_at, signature });
       setStatus("Quotation saved.");
+      if (orderDate && orderTime && storeId && window.confirm("Add this advance order to the POS and KDS calendar?")) {
+        const { error: calendarError } = await getSupabaseClient().rpc("add_advance_order_quotation_to_calendar", { p_quotation_id: data.id });
+        if (calendarError) {
+          setSaveError(calendarError.message || "The quotation was saved, but it could not be added to the calendar.");
+        } else {
+          setStatus("Quotation saved and added to the Advance Order Calendar.");
+        }
+      }
       setSavedPage(0);
       setRefreshSaved((value) => value + 1);
     } catch {

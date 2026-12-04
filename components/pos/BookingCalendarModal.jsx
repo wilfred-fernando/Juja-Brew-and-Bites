@@ -84,18 +84,19 @@ function outdoorTimeLabel(booking, dayISO) {
   return `${timeLabel(start)}–${timeLabel(end)}`;
 }
 
-export default function BookingCalendarModal({ open, onClose, onError }) {
+export default function BookingCalendarModal({ open, onClose, onError, storeId }) {
   const [venue, setVenue] = useState("function_room");
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/45 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
-      <BookingCalendar venue={venue} onVenueChange={setVenue} onClose={onClose} onError={onError} />
+      <BookingCalendar venue={venue} onVenueChange={setVenue} onClose={onClose} onError={onError} storeId={storeId} />
     </div>
   );
 }
 
-export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor }) {
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor, storeId }) {
   const outdoor = venue === "outdoor_event";
+  const advance = venue === "advance_order";
   const [updateCount, setUpdateCount] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -111,7 +112,8 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
     setBookings([]);
     setLoadError("");
     supabase
-      .rpc(outdoor ? "list_outdoor_event_calendar" : "list_pos_booking_calendar", {
+      .rpc(outdoor ? "list_outdoor_event_calendar" : advance ? "list_pos_advance_order_calendar" : "list_pos_booking_calendar", {
+        ...(advance ? { p_store_id: storeId == null ? null : String(storeId) } : {}),
         p_start_date: grid.startISO,
         p_end_date: grid.endISO,
       })
@@ -129,7 +131,7 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
     return () => {
       active = false;
     };
-  }, [grid.startISO, grid.endISO, outdoor, updateCount]);
+  }, [grid.startISO, grid.endISO, outdoor, advance, storeId, updateCount]);
 
   const bookingsByDate = useMemo(() => {
     const grouped = new Map();
@@ -161,11 +163,15 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
       return {
         bookings: monthBookings,
         total: monthBookings.length,
-        confirmed: monthBookings.filter((booking) => booking.status === "confirmed").length,
-        pending: monthBookings.filter((booking) => booking.status === "pending").length,
+        confirmed: advance
+          ? monthBookings.filter((booking) => booking.source_type === "advance_order").length
+          : monthBookings.filter((booking) => booking.status === "confirmed").length,
+        pending: advance
+          ? monthBookings.filter((booking) => booking.source_type === "quotation").length
+          : monthBookings.filter((booking) => booking.status === "pending").length,
       };
     },
-    [bookingsByDate, monthKey]
+    [bookingsByDate, monthKey, advance]
   );
 
   async function updateStatus(booking, status) {
@@ -195,10 +201,10 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
       onClick={(event) => event.stopPropagation()}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-black text-slate-800">{outdoorList ? "Outdoor Event Bookings" : "Booking Calendar"}</h2>
-            <p className="mt-1 text-xs text-slate-500">Pending and confirmed bookings · Manila time</p>
+            <h2 className="text-xl font-black text-slate-800">{outdoorList ? "Outdoor Event Bookings" : advance ? "Advance Order Calendar" : "Booking Calendar"}</h2>
+            <p className="mt-1 text-xs text-slate-500">{advance ? "Scheduled orders and saved quotations · Manila time" : "Pending and confirmed bookings · Manila time"}</p>
           </div>
-          {onVenueChange && <BookingVenueSelect value={venue} onChange={onVenueChange} />}
+          {onVenueChange && <BookingVenueSelect value={venue} onChange={onVenueChange} includeAdvanceOrder />}
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setMonthKey(moveMonth(monthKey, -1))} className="h-9 w-9 rounded-xl border border-slate-200 bg-white text-lg text-slate-600" aria-label="Previous month">←</button>
             <button type="button" onClick={() => setMonthKey(manilaMonthKey())} className="h-9 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[10px] font-bold uppercase tracking-wider text-[#FC687D]">Today</button>
@@ -210,9 +216,9 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <h3 className="text-lg font-black text-slate-800">{monthTitle(monthKey)}</h3>
           <div className="flex flex-wrap gap-2 text-[10px] font-semibold uppercase tracking-wider">
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-600">Bookings {stats.total}</span>
-            <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-emerald-700">Confirmed {stats.confirmed}</span>
-            <span className="rounded-full bg-sky-100 px-3 py-1.5 text-sky-700">Pending {stats.pending}</span>
+            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-600">{advance ? "Orders" : "Bookings"} {stats.total}</span>
+            <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-emerald-700">{advance ? "Scheduled orders" : "Confirmed"} {stats.confirmed}</span>
+            <span className="rounded-full bg-sky-100 px-3 py-1.5 text-sky-700">{advance ? "Quotations" : "Pending"} {stats.pending}</span>
           </div>
         </div>
 
@@ -223,7 +229,30 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
         )}
 
         <div className="relative min-h-0 flex-1 overflow-auto bg-slate-50 p-3">
-          {outdoorList ? (
+          {advance ? (
+            <div className="space-y-2">
+              {stats.bookings.map((booking) => (
+                <div key={booking.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-800">{booking.customer_name || "Advance order"} · {booking.event_type}</p>
+                      <p className="text-xs text-slate-600">{bookingDateTime(booking.start_at)} · {booking.branch_name || "Branch"}</p>
+                      {booking.reference_code && <p className="text-xs text-slate-500">{booking.reference_code}</p>}
+                      {booking.total != null && <p className="text-xs text-slate-600">{Number(booking.total).toLocaleString("en-PH", { style: "currency", currency: "PHP" })}</p>}
+                      {Array.isArray(booking.items) && booking.items.length > 0 && (
+                        <p className="mt-1 text-xs text-slate-600">{booking.items.map((item) => `${item.quantity || 1}× ${item.name || item.product_name || "Item"}`).join(", ")}</p>
+                      )}
+                      {booking.notes && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{booking.notes}</p>}
+                    </div>
+                    <span className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${booking.source_type === "quotation" ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-800"}`}>
+                      {booking.source_type === "quotation" ? "Quotation" : booking.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+              {!loading && !loadError && stats.total === 0 && <p className="p-3 text-sm text-slate-500">No advance orders this month.</p>}
+            </div>
+          ) : outdoorList ? (
             <div className="space-y-2">
               {stats.bookings.map((booking) => (
                 <div key={booking.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">

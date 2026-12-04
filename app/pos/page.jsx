@@ -10658,6 +10658,7 @@ export default function POSPage() {
         onWarning={(message) => showToast("warn", "Booking Email Not Sent", message)}
       />
       <BookingCalendarModal
+        storeId={storeId}
         open={bookingCalendarOpen}
         onClose={() => setBookingCalendarOpen(false)}
         onError={(message) => showToast("error", "Calendar Failed", message)}
@@ -10755,7 +10756,7 @@ export default function POSPage() {
                     }}
                     className="h-10 rounded-xl border border-slate-200 bg-white text-xs font-semibold uppercase tracking-wider text-slate-600"
                   >
-                    Booking Calendar
+                    Calendar
                   </button>
                   <button
                     type="button"

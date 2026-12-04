@@ -92,7 +92,11 @@ export function BookingReminderAlerts({ storeId, enabled, surface = 'pos' }) {
     const timer = window.setInterval(() => void check(), 15000);
     const polling = window.setInterval(() => void refresh(), 60000);
     const channel = supabase.channel(`booking-reminders:${storeId}:${owner}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'function_room_bookings' }, () => void refresh()).subscribe();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'function_room_bookings' }, () => void refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'outdoor_event_bookings' }, () => void refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'web_orders' }, () => void refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'advance_order_calendar_entries' }, () => void refresh())
+      .subscribe();
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     window.addEventListener('storage', onStorage);
@@ -136,11 +140,11 @@ export function BookingReminderAlerts({ storeId, enabled, surface = 'pos' }) {
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }} className="w-full max-w-md rounded-2xl border border-amber-300 bg-[#fffaf0] p-6 text-slate-900 shadow-2xl">
-      <p className="text-xs font-bold uppercase tracking-widest text-amber-800">{reminder.hours}-hour booking reminder</p>
-      <h2 id={titleId} className="mt-2 text-xl font-bold">Upcoming function-room booking</h2>
+      <p className="text-xs font-bold uppercase tracking-widest text-amber-800">{reminder.hours}-hour {reminder.source_type?.startsWith('advance_order') ? 'advance order' : 'booking'} reminder</p>
+      <h2 id={titleId} className="mt-2 text-xl font-bold">{reminder.source_type === 'outdoor_event' ? 'Upcoming outdoor event' : reminder.source_type?.startsWith('advance_order') ? 'Upcoming advance order' : 'Upcoming function-room booking'}</h2>
       <p className="mt-4 text-lg font-bold">{reminder.customer_name}</p>
       <p className="mt-1 font-semibold">Starts {dateTime(reminder.start_at)} (Philippine time)</p>
-      <p className="mt-2 text-sm">Package {reminder.package_id} · {reminder.guest_count} guests{reminder.event_type ? ` · ${reminder.event_type}` : ''}</p>
+      <p className="mt-2 text-sm">{reminder.source_type === 'function_room' ? `Package ${reminder.package_id} · ` : ''}{reminder.guest_count ? `${reminder.guest_count} guests · ` : ''}{reminder.event_type || (reminder.source_type === 'advance_order_quotation' ? 'Saved quotation' : 'Event')}</p>
       <p className="mt-1 text-xs text-slate-600">{reminder.reference_code}</p>
       <div className="mt-6 flex gap-2">
         <button type="button" onClick={() => void audioRef.current?.play().catch(() => {})} className="rounded-lg border border-slate-400 bg-white px-4 py-3 text-sm font-semibold">Play sound</button>

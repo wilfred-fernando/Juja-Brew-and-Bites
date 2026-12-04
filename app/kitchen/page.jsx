@@ -920,7 +920,7 @@ export default function KitchenDisplay() {
                 onClick={() => setShowBookingCalendar(true)}
                 className="inline-flex h-9 items-center gap-2 rounded-xl border border-cyan-200 bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-cyan-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-cyan-100"
               >
-                <CalendarDays className="h-4 w-4" /> Booking Calendar
+                <CalendarDays className="h-4 w-4" /> Calendar
               </button>
               <button
                 type="button"
@@ -948,6 +948,7 @@ export default function KitchenDisplay() {
         </header>
 
         <BookingCalendarModal
+          storeId={assignedStoreId}
           open={showBookingCalendar}
           onClose={() => setShowBookingCalendar(false)}
         />
