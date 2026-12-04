@@ -5,8 +5,6 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { Plus, Printer, Save, Trash2 } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { branchMenuAvailability } from "@/lib/menuAvailability.mjs";
-import { isPromoMenuItem } from "@/lib/menuPromos";
 import { isOptionGroupVisibleOn } from "@/lib/menuVisibility";
 import styles from "./quotation.module.css";
 
@@ -168,6 +166,7 @@ export default function QuotationsPage() {
   const [paymentStatus, setPaymentStatus] = useState("pending");
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
   const [itemId, setItemId] = useState("");
   const [lines, setLines] = useState([]);
   const [savedQuote, setSavedQuote] = useState(null);
@@ -219,9 +218,9 @@ export default function QuotationsPage() {
   }, [savedPage, refreshSaved]);
 
   const branch = catalog?.stores.find((store) => String(store.id) === storeId);
-  const carried = branch && branchMenuAvailability(storeId, catalog.categories, catalog.itemStoreAvailability, catalog.categoryStoreAvailability);
-  const menu = carried ? catalog.items.filter((item) => item.is_available !== false && !isPromoMenuItem(item) && carried(item)) : [];
-  const matching = menu.filter((item) => key(`${item.name} ${item.category || ""}`).includes(key(search)));
+  const matching = (catalog?.items || []).filter((item) =>
+    (!category || item.category === category)
+    && key(`${item.name} ${item.category || ""}`).includes(key(search)));
   const item = matching.find((entry) => String(entry.id) === itemId);
   const total = lines.reduce((sum, line) => sum + line.unit * Number(line.quantity), 0);
   const branchName = savedBranchName || branch?.name || "";
@@ -249,6 +248,7 @@ export default function QuotationsPage() {
     setNotes(row?.notes || "");
     setLines(row?.lines || []);
     setSearch("");
+    setCategory("");
     setItemId("");
     setSavedQuote(row ? { id: row.id, updatedAt: row.updated_at, signature: JSON.stringify({
       customer: row.customer, store_id: row.store_id, branch_name: row.branch_name,
@@ -376,15 +376,19 @@ export default function QuotationsPage() {
             <h2 id="quote-add" className="text-base font-bold">Add menu items</h2>
             {loadError ? <div role="alert" className="text-sm text-red-700">{loadError} <button type="button" className="font-semibold underline" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Retry</button></div>
               : !catalog ? <p role="status" className="text-sm text-slate-600">Loading menu…</p>
-              : !catalog.stores.length ? <p className="text-sm text-slate-600">No active branches are available.</p>
-              : !branch ? <p className="text-sm text-slate-600">Choose a branch to see its menu.</p>
               : <>
+                  <label className="block text-sm font-medium">Category<select className={field} value={category} onChange={(event) => { setCategory(event.target.value); setItemId(""); }}>
+                    <option value="">All categories</option>
+                    {catalog.categories.map((entry) => <option key={entry.id} value={entry.name}>{entry.name}</option>)}
+                  </select></label>
                   <label className="block text-sm font-medium">Search menu<input className={field} value={search} onChange={(event) => { setSearch(event.target.value); setItemId(""); }} placeholder="Item name or category" /></label>
                   <label className="block text-sm font-medium">Menu item<select className={field} value={itemId} onChange={(event) => setItemId(event.target.value)}>
                     <option value="">{matching.length ? "Select item" : "No matching menu items"}</option>
-                    {matching.map((entry) => <option key={entry.id} value={entry.id}>{details([entry.name, entry.category].filter(Boolean))}</option>)}
+                    {matching.map((entry) => <option key={entry.id} value={entry.id}>{details([entry.name, entry.category, entry.is_available === false && "Currently unavailable"].filter(Boolean))}</option>)}
                   </select></label>
-                  {item && <ItemEditor key={`${storeId}:${itemId}`} item={item} storeId={storeId} catalog={catalog} onAdd={(line) => { setLines((current) => [...current, line]); setItemId(""); }} />}
+                  {item && (branch
+                    ? <ItemEditor key={`${storeId}:${itemId}`} item={item} storeId={storeId} catalog={catalog} onAdd={(line) => { setLines((current) => [...current, line]); setItemId(""); }} />
+                    : <p className="text-sm text-slate-600">Choose a branch to add this item.</p>)}
                 </>}
           </section>
 

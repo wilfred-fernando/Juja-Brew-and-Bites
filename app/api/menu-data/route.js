@@ -68,14 +68,11 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
     .select("*")
     .order("name");
 
-  const categoryQuery = supabase
+  let categoryQuery = supabase
     .from("menu_categories")
     .select("*")
-    .eq("is_active", true)
     .order("name", { ascending: true });
-
-
-
+  if (!isQuotation) categoryQuery = categoryQuery.eq("is_active", true);
   const promises = isCustomer || isQuotation
     ? [
         itemQuery,
@@ -85,9 +82,9 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
           .select("id, name, is_active, is_test, customer_ordering_status, customer_ordering_status_updated_at")
           .eq("is_active", true)
           .order("name"),
-        supabase.from("menu_item_store_availability").select("item_id, store_id, is_available"),
+        isCustomer ? supabase.from("menu_item_store_availability").select("item_id, store_id, is_available") : null,
         isCustomer ? supabase.from("menu_item_store_stock").select("item_id, store_id, is_available") : null,
-        supabase.from("menu_category_store_availability").select("category_id, store_id, is_available"),
+        isCustomer ? supabase.from("menu_category_store_availability").select("category_id, store_id, is_available") : null,
         supabase.from("option_group_store_availability").select("store_id, group_key, group_name, is_available"),
         supabase.from("option_selection_store_availability").select("store_id, group_key, option_key, group_name, option_name, is_available"),
       ]
@@ -97,10 +94,10 @@ async function loadMenuData(mode, { includeTestStores = false, accessToken = "" 
   const errors = [itemRes.error, catRes.error, storeRes?.error, availabilityRes?.error, stockRes?.error, categoryAvailabilityRes?.error, optionGroupAvailabilityRes?.error, optionSelectionAvailabilityRes?.error].filter(Boolean);
   if (errors.length) throw errors[0];
 
-  const rawItems = (itemRes.data || []).filter((item) => isMenuVisibleOn(item, mode));
-  const rawCategories = (catRes.data || []).filter((category) => isMenuVisibleOn(category, mode));
-  const items = isCustomer ? rawItems : rawItems.filter((item) => !isPromoMenuItem(item));
-  const categories = isCustomer ? rawCategories : rawCategories.filter((cat) => !isPromoCategoryName(cat.name));
+  const items = isQuotation ? (itemRes.data || []) : (itemRes.data || [])
+    .filter((item) => isMenuVisibleOn(item, mode) && (isCustomer || !isPromoMenuItem(item)));
+  const categories = isQuotation ? (catRes.data || []) : (catRes.data || [])
+    .filter((category) => isMenuVisibleOn(category, mode) && (isCustomer || !isPromoCategoryName(category.name)));
 
   return {
     items,
