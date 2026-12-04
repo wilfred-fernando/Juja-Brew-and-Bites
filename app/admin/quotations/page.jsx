@@ -28,6 +28,43 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);
 }
 
+function CustomDishEditor({ onAdd }) {
+  const [error, setError] = useState("");
+
+  function addDish(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const name = values.get("dishName").trim();
+    if (!name) {
+      setError("Enter a dish name.");
+      return;
+    }
+    onAdd({
+      id: crypto.randomUUID(),
+      name,
+      options: [],
+      unit: cents(values.get("unitPrice")),
+      quantity: Number(values.get("quantity")),
+      custom: true,
+    });
+    setError("");
+    form.reset();
+  }
+
+  return (
+    <form className="space-y-3" onSubmit={addDish}>
+      <label className="block text-sm font-medium">Dish name<input className={field} name="dishName" maxLength={120} required /></label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="text-sm font-medium">Unit price (₱)<input className={field} name="unitPrice" type="number" min="0" max="9999999.99" step="0.01" required /></label>
+        <label className="text-sm font-medium">Quantity<input className={field} name="quantity" type="number" min="1" max="9999" defaultValue="1" required /></label>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <button className={primary}><Plus size={16} /> Add custom dish</button>
+    </form>
+  );
+}
+
 function ItemEditor({ item, catalog, storeId, onAdd }) {
   const [selection, setSelection] = useState({});
   const [quantity, setQuantity] = useState("1");
@@ -111,7 +148,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
             </tr>
           ))}</tbody>
         </table>
-      ) : <p>Add menu items to see them here.</p>}
+      ) : <p>Add items to see them here.</p>}
       <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
       {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
       <footer>Subject to availability and confirmation by JUJA Brew & Bites.</footer>
@@ -189,6 +226,7 @@ export default function QuotationsPage() {
   const total = lines.reduce((sum, line) => sum + line.unit * Number(line.quantity), 0);
   const branchName = savedBranchName || branch?.name || "";
   const validLines = lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999);
+  const hasMenuItems = lines.some((line) => !line.custom);
   const canSave = Boolean(customer.trim() && validLines && (!orderDate || formatDate(orderDate)));
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
   const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, total };
@@ -316,7 +354,7 @@ export default function QuotationsPage() {
             <h2 id="quote-details" className="text-base font-bold">Order details</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-medium">Customer / company<input className={field} value={customer} maxLength={120} onChange={(event) => setCustomer(event.target.value)} /></label>
-              <label className="text-sm font-medium">Branch<select className={field} value={storeId} disabled={lines.length > 0 || !catalog} onChange={(event) => { setStoreId(event.target.value); setSavedBranchName(""); setItemId(""); }}>
+              <label className="text-sm font-medium">Branch<select className={field} value={storeId} disabled={hasMenuItems || !catalog} onChange={(event) => { setStoreId(event.target.value); setSavedBranchName(""); setItemId(""); }}>
                 <option value="">Select branch</option>
                 {storeId && !branch && branchName && <option value={storeId}>{branchName}</option>}
                 {catalog?.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
@@ -330,7 +368,7 @@ export default function QuotationsPage() {
                 <option value="pending">Pending</option><option value="paid">Paid</option>
               </select></label>
             </div>
-            {lines.length > 0 && <p className="text-xs text-slate-600">Remove the quoted items to change the branch.</p>}
+            {hasMenuItems && <p className="text-xs text-slate-600">Remove the menu items to change the branch.</p>}
             <label className="block text-sm font-medium">Customer-facing notes<textarea className={field} rows={2} maxLength={1500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
           </section>
 
@@ -349,6 +387,11 @@ export default function QuotationsPage() {
                   {item && <ItemEditor key={`${storeId}:${itemId}`} item={item} storeId={storeId} catalog={catalog} onAdd={(line) => { setLines((current) => [...current, line]); setItemId(""); }} />}
                 </>}
           </section>
+
+          <details className={panel}>
+            <summary className="cursor-pointer font-bold">Add a dish outside the menu</summary>
+            <CustomDishEditor onAdd={(line) => setLines((current) => [...current, line])} />
+          </details>
 
           {lines.length > 0 && <section className={panel} aria-labelledby="quote-lines">
             <h2 id="quote-lines" className="text-base font-bold">Quoted items</h2>
