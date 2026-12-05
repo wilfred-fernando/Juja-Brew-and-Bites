@@ -25,7 +25,8 @@ export async function POST(req) {
       if (!/^[0-9a-f-]{36}$/i.test(input.request_key || "") || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100) throw new Error("Choose 1–100 certificates and a valid request reference.");
       if (input.purpose && !["sale", "complimentary"].includes(input.purpose)) throw new Error("Invalid stock purpose.");
       const gift = input.purpose === "complimentary";
-      const { error } = await admin.rpc(gift ? "generate_complimentary_gc_stock" : "generate_physical_gc_stock", { p_request_key: input.request_key, p_quantity: input.quantity, p_actor: user.id, ...(gift ? { p_reason: String(input.reason || "").trim() } : {}) });
+      if (gift && !/^\d{4}-\d{2}-\d{2}$/.test(input.valid_until || "")) throw new Error("Choose an expiration date for complimentary GCs.");
+      const { error } = await admin.rpc(gift ? "generate_complimentary_gc_stock" : "generate_physical_gc_stock", { p_request_key: input.request_key, p_quantity: input.quantity, p_actor: user.id, ...(gift ? { p_reason: String(input.reason || "").trim(), p_identification: String(input.identification || "").trim().toUpperCase(), p_valid_until: input.valid_until } : {}) });
       if (error) return Response.json({ error: error.message }, { status: 409 });
       return Response.json({ success: true });
     }

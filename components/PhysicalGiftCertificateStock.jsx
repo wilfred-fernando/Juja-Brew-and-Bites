@@ -14,6 +14,8 @@ export default function PhysicalGiftCertificateStock() {
   const [message, setMessage] = useState("");
   const request = useRef(null);
   const [purpose, setPurpose] = useState("sale");
+  const [validUntil, setValidUntil] = useState("");
+  const [identification, setIdentification] = useState("");
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState([]);
   const [downloading, setDownloading] = useState(false);
@@ -55,12 +57,12 @@ export default function PhysicalGiftCertificateStock() {
   async function generate() {
     if (busy) return;
     setBusy(true); setError(""); setMessage("");
-    request.current ||= { action: "generate", request_key: crypto.randomUUID(), quantity, purpose, reason };
+    request.current ||= { action: "generate", request_key: crypto.randomUUID(), quantity, purpose, reason, identification, valid_until: validUntil };
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request.current) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setMessage(`${request.current.quantity} physical certificates generated. ${request.current.purpose === "complimentary" ? "Owner gifts are active for six months. No payment or sale was recorded." : "They are inactive until sold."}`);
+      setMessage(`${request.current.quantity} physical certificates generated. ${request.current.purpose === "complimentary" ? "Owner gifts are active until the selected expiration date. No payment or sale was recorded." : "They are inactive until sold."}`);
       request.current = null;
       await refresh();
     } catch (err) { setError(err.message); }
@@ -68,10 +70,12 @@ export default function PhysicalGiftCertificateStock() {
   }
   return <section className="space-y-4 rounded-xl border bg-white p-5">
     <h2 className="text-xl font-semibold">Physical gift certificate stock</h2>
-    <p>Generate ₱100 certificates for printing. Sale stock stays inactive until payment is recorded. Owner gifts are active immediately for six months, with no sale or payment recorded. No email is sent.</p>
+    <p>Generate ₱100 certificates for printing. Sale stock stays inactive until payment is recorded. Owner gifts are active immediately until your chosen expiration date, with no sale or payment recorded. No email is sent.</p>
     <label className="block">Stock purpose<select disabled={busy || Boolean(request.current)} value={purpose} onChange={e => setPurpose(e.target.value)} className="ml-2 rounded border p-2"><option value="sale">For sale — inactive stock</option><option value="complimentary">Owner gift / complimentary — not for sale</option></select></label>
     {purpose === "complimentary" && <label className="block">Gift purpose / recipient<input maxLength={500} disabled={busy || Boolean(request.current)} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Owner gifts for Christmas guests" className="mt-1 block w-full rounded border p-2" /></label>}
-    <div className="flex flex-wrap items-end gap-3"><label>Quantity (1–100)<input type="number" min="1" max="100" disabled={busy || Boolean(request.current)} value={quantity} onChange={e => setQuantity(Number(e.target.value))} className="ml-2 w-24 rounded border p-2" /></label><button type="button" disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > 100 || (purpose === "complimentary" && reason.trim().length < 3)} onClick={generate} className="rounded bg-green-800 px-4 py-2 text-white">{busy ? "Generating…" : request.current ? "Retry generation" : purpose === "complimentary" ? "Generate complimentary stock" : "Generate unsold stock"}</button><button type="button" onClick={refresh} className="rounded border px-4 py-2">Refresh stock</button></div>
+    {purpose === "complimentary" && <label className="block">Expiration date (required)<input type="date" required value={validUntil} disabled={busy || Boolean(request.current)} onChange={e => setValidUntil(e.target.value)} className="ml-2 rounded border p-2" /><span className="mt-1 block text-sm text-slate-600">Valid through the end of this date, Philippine time. Applies to every GC in this batch.</span></label>}
+    {purpose === "complimentary" && <label className="block">Batch identification (optional)<input maxLength={10} value={identification} disabled={busy || Boolean(request.current)} onChange={e => setIdentification(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="MOG" className="ml-2 w-36 rounded border p-2" /><span className="mt-1 block text-sm text-slate-600">Printed after every GC code in this batch. Up to 10 letters, numbers or hyphens; not part of the barcode.</span></label>}
+    <div className="flex flex-wrap items-end gap-3"><label>Quantity (1–100)<input type="number" min="1" max="100" disabled={busy || Boolean(request.current)} value={quantity} onChange={e => setQuantity(Number(e.target.value))} className="ml-2 w-24 rounded border p-2" /></label><button type="button" disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > 100 || (purpose === "complimentary" && (reason.trim().length < 3 || !validUntil))} onClick={generate} className="rounded bg-green-800 px-4 py-2 text-white">{busy ? "Generating…" : request.current ? "Retry generation" : purpose === "complimentary" ? "Generate complimentary stock" : "Generate unsold stock"}</button><button type="button" onClick={refresh} className="rounded border px-4 py-2">Refresh stock</button></div>
     {error && <p role="alert" className="text-red-700">{error}</p>}{message && <p role="status">{message}</p>}
     <div className="flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-2"><input type="checkbox" disabled={downloading || !selectable.length} checked={allChecked} onChange={e => setChecked(e.target.checked ? selectable : [])} />Select all physical stock</label>
@@ -83,7 +87,7 @@ export default function PhysicalGiftCertificateStock() {
       const gift = batch.stock_purpose === "complimentary";
       return <div key={batch.id} className="space-y-2 rounded border p-3">
         {batch.booking_gc_certificates.map(gc => <div key={gc.id} className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2"><input type="checkbox" aria-label={`Select ${gc.code}`} disabled={downloading} checked={checked.includes(gc.id)} onChange={e => setChecked(previous => e.target.checked ? [...previous, gc.id] : previous.filter(id => id !== gc.id))} /><span className="font-mono">{gc.code}</span></label>
+          <label className="flex items-center gap-2"><input type="checkbox" aria-label={`Select ${gc.code}`} disabled={downloading} checked={checked.includes(gc.id)} onChange={e => setChecked(previous => e.target.checked ? [...previous, gc.id] : previous.filter(id => id !== gc.id))} /><span className="font-mono">{gc.code}{batch.gift_identification ? ` ${batch.gift_identification}` : ""}</span></label>
           <span>₱100 · {gift ? `Owner gift / complimentary · ${gc.status === "redeemed" ? "Redeemed" : new Date(batch.expires_at) <= new Date() ? "Expired" : "Active"}` : "Unsold / inactive"}</span>
           <a className="text-green-800 underline" target="_blank" rel="noopener noreferrer" href={`/api/admin/booking-cancellation-gift-certificate?certificateId=${gc.id}&download=1`}>Download for printing</a>
         </div>)}
