@@ -149,7 +149,15 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
       ) : <p>Add items to see them here.</p>}
       <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
       {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
-      <footer>Subject to availability and confirmation by JUJA Brew & Bites.</footer>
+      <footer>
+        {fulfillment !== "Function room" && (
+          <div className="mb-2">
+            <p className="font-bold">Terms and Conditions</p>
+            <p>Full payment is required to confirm your advance order.</p>
+          </div>
+        )}
+        <p>Subject to availability and confirmation by JUJA Brew & Bites.</p>
+      </footer>
     </article>
   );
 }
