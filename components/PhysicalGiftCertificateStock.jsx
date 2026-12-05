@@ -91,7 +91,7 @@ export default function PhysicalGiftCertificateStock() {
       <button type="button" disabled={downloading || !checked.length} onClick={downloadSelected} className="rounded bg-green-800 px-4 py-2 text-white disabled:opacity-40">{downloading ? "Preparing ZIP…" : "Download selected (ZIP)"}</button>
     </div>
     {downloadProgress && <p role="status">{downloadProgress}</p>}
-    <div className="max-h-96 space-y-4 overflow-auto">{stockGroups.map(group => <section key={group.id} className="space-y-2 rounded-xl border p-3">
+    <div className="max-h-[70dvh] space-y-4 overflow-y-auto overscroll-contain pr-2 pb-2">{stockGroups.map(group => <section key={group.id} className="space-y-2 rounded-xl border p-3">
       <div className="rounded-lg bg-slate-50 p-3">
         <h3 className="font-semibold">Created {new Date(group.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })} · {group.batches.reduce((count, batch) => count + batch.booking_gc_certificates.length, 0)} GCs{group.batches[0].gift_identification ? ` · ${group.batches[0].gift_identification}` : ""}</h3>
         <p className="break-all text-xs text-slate-500">Batch: {group.id}</p>
