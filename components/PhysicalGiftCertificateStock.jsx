@@ -20,6 +20,14 @@ export default function PhysicalGiftCertificateStock() {
   const [checked, setChecked] = useState([]);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState("");
+  const groupsById = new Map();
+  for (const batch of batches) {
+    const key = batch.stock_request_key || batch.id;
+    if (!groupsById.has(key)) groupsById.set(key, { id: key, createdAt: batch.stock_created_at || batch.created_at, batches: [] });
+    groupsById.get(key).batches.push(batch);
+  }
+  const stockGroups = [...groupsById.values()].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || a.id.localeCompare(b.id));
+  for (const group of stockGroups) group.batches.sort((a, b) => (a.stock_sequence || 0) - (b.stock_sequence || 0) || a.id.localeCompare(b.id));
   const selectable = batches.flatMap(batch => batch.booking_gc_certificates.map(gc => gc.id));
   const allChecked = selectable.length > 0 && selectable.every(id => checked.includes(id));
   async function downloadSelected() {
@@ -83,7 +91,12 @@ export default function PhysicalGiftCertificateStock() {
       <button type="button" disabled={downloading || !checked.length} onClick={downloadSelected} className="rounded bg-green-800 px-4 py-2 text-white disabled:opacity-40">{downloading ? "Preparing ZIP…" : "Download selected (ZIP)"}</button>
     </div>
     {downloadProgress && <p role="status">{downloadProgress}</p>}
-    <div className="max-h-96 space-y-2 overflow-auto">{batches.map(batch => {
+    <div className="max-h-96 space-y-4 overflow-auto">{stockGroups.map(group => <section key={group.id} className="space-y-2 rounded-xl border p-3">
+      <div className="rounded-lg bg-slate-50 p-3">
+        <h3 className="font-semibold">Created {new Date(group.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })} · {group.batches.reduce((count, batch) => count + batch.booking_gc_certificates.length, 0)} GCs{group.batches[0].gift_identification ? ` · ${group.batches[0].gift_identification}` : ""}</h3>
+        <p className="break-all text-xs text-slate-500">Batch: {group.id}</p>
+      </div>
+      {group.batches.map(batch => {
       const gift = batch.stock_purpose === "complimentary";
       return <div key={batch.id} className="space-y-2 rounded border p-3">
         {batch.booking_gc_certificates.map(gc => <div key={gc.id} className="flex flex-wrap items-center gap-3">
@@ -93,7 +106,7 @@ export default function PhysicalGiftCertificateStock() {
         </div>)}
         {gift ? <p className="text-sm text-slate-600">{batch.gift_reason} · Not for sale · Valid until {new Date(new Date(batch.expires_at).getTime() - 1).toLocaleDateString("en-PH", { timeZone: "Asia/Manila" })}</p> : <button type="button" disabled={busy} onClick={() => { setSelected(batch); setStoreId(""); }} className="rounded border px-3 py-2">Record paid sale</button>}
       </div>;
-    })}</div>
+    })}</section>)}</div>
     {selected && <div className="space-y-4 border-t pt-4"><h3 className="font-semibold">Sell {selected.booking_gc_certificates[0]?.code}</h3><label>Sale branch<select disabled={busy} value={storeId} onChange={e => setStoreId(e.target.value)} className="ml-2 rounded border p-2"><option value="">Select branch</option>{GIFT_CERTIFICATE_PAYMENT_BRANCHES.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>{storeId && <GiftCertificatePurchaseForm key={`${selected.id}:${storeId}`} source="pos" storeId={storeId} stockBatchId={selected.id} onBusyChange={setBusy} onCreated={() => { setSelected(null); setMessage("Paid sale recorded. The physical certificate is now active; no email was sent."); refresh(); }} />}</div>}
   </section>;
 }

@@ -8,7 +8,7 @@ export async function GET() {
   for (let offset = 0; ; offset += 500) {
   const { data, error } = await admin.from("booking_gc_batches")
     .select("*,booking_gc_certificates(*)").not("stock_request_key", "is", null)
-    .is("purchase_id", null).order("stock_created_at", { ascending: false }).order("id").range(offset, offset + 499);
+    .is("purchase_id", null).order("stock_created_at", { ascending: false }).order("stock_request_key").order("stock_sequence").order("id").range(offset, offset + 499);
   if (error) return Response.json({ error: error.message }, { status: 500 });
   batches.push(...data);
   if (data.length < 500) break;
