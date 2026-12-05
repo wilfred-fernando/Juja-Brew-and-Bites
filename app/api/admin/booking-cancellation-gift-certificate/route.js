@@ -88,12 +88,12 @@ export async function GET(req) {
     if (certificateId) {
       if (!/^[0-9a-f-]{36}$/i.test(certificateId)) return Response.json({ error: "Invalid certificate ID." }, { status: 400 });
       const { data: certificate, error } = await admin.from("booking_gc_certificates")
-        .select("*, booking_gc_batches!inner(expires_at,status,stock_request_key,purchase_id)").eq("id", certificateId).maybeSingle();
+        .select("*, booking_gc_batches!inner(expires_at,status,stock_request_key,purchase_id,stock_purpose)").eq("id", certificateId).maybeSingle();
       if (error) throw error;
       if (!certificate) return Response.json({ error: "Certificate not found." }, { status: 404 });
       const batch = certificate.booking_gc_batches;
       const png = await renderGiftCertificateImage({ code: certificate.code, amount: certificate.amount, expiresAt: batch.expires_at,
-        unsoldStock: Boolean(batch.stock_request_key && !batch.purchase_id),
+        unsoldStock: Boolean(batch.stock_request_key && !batch.purchase_id && batch.stock_purpose !== "complimentary"),
         preview: certificate.status !== "active" || batch.status !== "approved" || new Date(batch.expires_at).getTime() <= Date.now() });
       return new Response(new Uint8Array(png), { headers: {
         "Content-Type": "image/png", "Cache-Control": "private, no-store",

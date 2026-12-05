@@ -1,0 +1,8 @@
+begin;
+create table if not exists public.booking_reservation_credit_merges(source_booking_id uuid primary key references public.function_room_bookings(id),target_booking_id uuid not null references public.function_room_bookings(id),amount numeric not null check(amount>0),source_snapshot jsonb not null,target_snapshot jsonb not null,created_at timestamptz not null default now());
+alter table public.booking_reservation_credit_merges enable row level security;
+revoke all on public.booking_reservation_credit_merges from public,anon,authenticated;
+create or replace view public.booking_active_reservation_collections as select v.booking_id,v.code,(v.amount-coalesce((select sum(m.amount) from public.booking_reservation_credit_merges m where m.target_booking_id=v.booking_id),0))::numeric(12,2) amount,v.payment_method,v.store_id,v.cashier_id,v.shift_id,v.collected_at,v.redeemed_order_id,v.redeemed_at,v.collection_order_id from public.booking_reservation_vouchers v where v.collection_source='pos_collection' and not exists(select 1 from public.booking_fee_receipt_reversals r where r.order_id=v.collection_order_id);
+create or replace function public.keep_merged_booking_closed() returns trigger language plpgsql security definer set search_path=public as $$ begin if new.status is distinct from old.status and exists(select 1 from public.booking_reservation_credit_merges where source_booking_id=old.id) then raise exception 'This booking and payment were merged into another booking'; end if; return new; end $$;
+create or replace trigger keep_merged_booking_closed before update of status on public.function_room_bookings for each row execute function public.keep_merged_booking_closed();
+commit;

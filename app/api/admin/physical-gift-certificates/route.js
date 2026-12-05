@@ -4,10 +4,16 @@ import { validateGcPurchase } from "@/lib/giftCertificatePurchase";
 export async function GET() {
   const { admin, response } = await requireAdminApi();
   if (response) return response;
+  const batches = [];
+  for (let offset = 0; ; offset += 500) {
   const { data, error } = await admin.from("booking_gc_batches")
     .select("*,booking_gc_certificates(*)").not("stock_request_key", "is", null)
-    .is("purchase_id", null).order("stock_created_at", { ascending: false }).limit(500);
-  return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ batches: data }, { headers: { "Cache-Control": "no-store" } });
+    .is("purchase_id", null).order("stock_created_at", { ascending: false }).order("id").range(offset, offset + 499);
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  batches.push(...data);
+  if (data.length < 500) break;
+  }
+  return Response.json({ batches }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req) {
@@ -17,7 +23,9 @@ export async function POST(req) {
     const input = await req.json();
     if (input.action === "generate") {
       if (!/^[0-9a-f-]{36}$/i.test(input.request_key || "") || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100) throw new Error("Choose 1–100 certificates and a valid request reference.");
-      const { error } = await admin.rpc("generate_physical_gc_stock", { p_request_key: input.request_key, p_quantity: input.quantity, p_actor: user.id });
+      if (input.purpose && !["sale", "complimentary"].includes(input.purpose)) throw new Error("Invalid stock purpose.");
+      const gift = input.purpose === "complimentary";
+      const { error } = await admin.rpc(gift ? "generate_complimentary_gc_stock" : "generate_physical_gc_stock", { p_request_key: input.request_key, p_quantity: input.quantity, p_actor: user.id, ...(gift ? { p_reason: String(input.reason || "").trim() } : {}) });
       if (error) return Response.json({ error: error.message }, { status: 409 });
       return Response.json({ success: true });
     }
