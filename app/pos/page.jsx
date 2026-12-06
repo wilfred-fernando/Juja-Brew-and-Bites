@@ -3768,7 +3768,7 @@ function PaymentModal({ open, onClose, paymentTypes, selectedPayment, onSelect, 
     ))).sort((a, b) => a - b)
     : [];
 
-  const disableConfirm = charging || checkingGc || gcDialogOpen || gcTotal > Number(total) || (gcTotal > 0 && !useSplitPayment && !isCash && amt < due) || (
+  const disableConfirm = charging || checkingGc || gcDialogOpen || certificates.length > Math.ceil(Number(total) / 100) || (gcTotal > 0 && !useSplitPayment && !isCash && amt < due) || (
     isZeroDue
       ? false
       : useSplitPayment
@@ -3893,7 +3893,7 @@ function PaymentModal({ open, onClose, paymentTypes, selectedPayment, onSelect, 
             {!bookingPayment && <button type="button" onClick={() => openGcDialog(true)} className="h-11 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700">Legacy Physical GC</button>}
           </div>
         )}
-        {gcTotal > 0 && <p className="text-sm text-green-800">{certificates.length} {legacyGc ? "legacy physical GCs" : "e-GCs"} applied · {peso2(gcTotal)}. Remaining payment: {peso2(due)}. {due > 0 ? "Select another payment method for the balance." : "The bill is fully covered by GCs."}</p>}
+        {gcTotal > 0 && <p className="text-sm text-green-800">{certificates.length} {legacyGc ? "legacy physical GCs" : "e-GCs"} applied · {peso2(Math.min(gcTotal, Number(total)))}. {gcTotal > Number(total) ? `Unused ${peso2(gcTotal - Number(total))} is forfeited; no cash change. ` : ""}Remaining payment: {peso2(due)}. {due > 0 ? "Select another payment method for the balance." : "The bill is fully covered by GCs."}</p>}
 
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 shadow-inner">

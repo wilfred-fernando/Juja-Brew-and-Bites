@@ -21,7 +21,7 @@ export default function GiftCertificatePayment({ certificates, onChange, total, 
     if (!normalized) return setError("Enter or scan a certificate code.");
     if (new Set(codes).size !== codes.length || codes.some(value => certificates.some(gc => gc.code === value))) return setError("A code is duplicated or already applied. Remove the duplicate and try again.");
     if (certificates.length + codes.length > 100) return setError("A transaction can redeem up to 100 certificates.");
-    if ((certificates.length + codes.length) * 100 > Number(total)) return setError("A ₱100 certificate cannot exceed the remaining bill. Certificates do not give cash change.");
+    if (customerCheckout ? (certificates.length + codes.length) * 100 > Number(total) : certificates.length + codes.length > Math.ceil(Number(total) / 100)) return setError("No additional certificate can be applied to this bill.");
     checkingRef.current = true;
     setChecking(true);
     onChecking(true);
@@ -63,7 +63,7 @@ export default function GiftCertificatePayment({ certificates, onChange, total, 
         <span className="break-all">{gc.code} · ₱100</span>
         {gc.locked ? <span>Applied online</span> : <button type="button" disabled={disabled || checking || scanning} onClick={() => onChange(certificates.filter((item) => item.code !== gc.code))} className="font-bold underline">Remove</button>}
       </div>)}
-      {certificates.length > 0 && <p className="mt-2 text-sm font-bold">e-GC payment: ₱{certificates.length * 100} · Remaining: ₱{Math.max(0, Number(total) - certificates.length * 100).toFixed(2)}</p>}
+      {certificates.length > 0 && <p className="mt-2 text-sm font-bold">e-GC payment: ₱{Math.min(certificates.length * 100, Number(total)).toFixed(2)} · Remaining: ₱{Math.max(0, Number(total) - certificates.length * 100).toFixed(2)}</p>}
     </div>
   );
 }

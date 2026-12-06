@@ -14,7 +14,7 @@ export default function LegacyGiftCertificatePayment({ certificates, onChange, t
     setError("");
     if (!code || code.length > 64) return setError("Enter a serial number of up to 64 letters and digits.");
     if (certificates.some(gc => gc.code === code)) return setError("This serial is already applied.");
-    if (certificates.length >= 100 || (certificates.length + 1) * 100 > Number(total)) return setError("GC value cannot exceed the bill. No cash change is given for a GC.");
+    if (certificates.length >= 100 || (certificates.length + 1) > Math.ceil(Number(total) / 100)) return setError("No additional GC is needed to cover this bill.");
     checking.current = true; setBusy(true); onChecking(true);
     try {
       const { error: validationError } = await getSupabaseClient().rpc("validate_pos_legacy_gc", { p_serial: code, p_store_id: storeId });
@@ -37,6 +37,7 @@ export default function LegacyGiftCertificatePayment({ certificates, onChange, t
       <span className="break-all">{gc.code} · ₱100</span>
       <button type="button" disabled={disabled || busy} onClick={() => onChange(certificates.filter(item => item.code !== gc.code))} className="font-semibold underline">Remove</button>
     </div>)}
-    <p className="text-sm font-semibold">GC payment: ₱{certificates.length * 100} · Remaining: ₱{Math.max(0, Number(total) - certificates.length * 100).toFixed(2)}</p>
+    <p className="text-sm font-semibold">GC payment: ₱{Math.min(certificates.length * 100, Number(total)).toFixed(2)} · Remaining: ₱{Math.max(0, Number(total) - certificates.length * 100).toFixed(2)}</p>
+    {certificates.length * 100 > Number(total) && <p className="text-sm text-amber-800">Unused ₱{(certificates.length * 100 - Number(total)).toFixed(2)} is forfeited. No cash change.</p>}
   </div>;
 }
