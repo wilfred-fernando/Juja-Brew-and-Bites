@@ -27,7 +27,7 @@ import { createCoalescedRefresh } from "@/lib/coalescedRefresh";
 import { getStableSession, maintainPortalSession } from "@/lib/supabase/session";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import { deductInventoryForOrder, normalizeUnit, restoreInventoryForOrder } from "@/lib/inventory";
-import { markKdsTicketItemVoided, markKdsTicketStatus, upsertKdsTicket, webDiningOptionLabel } from "@/lib/kds";
+import { markKdsTicketStatus, upsertKdsTicket, webDiningOptionLabel } from "@/lib/kds";
 import { queueKdsAdditions, retryKdsAdditions } from "@/lib/kdsOutbox";
 import { applyAnnualPointResetToMember, resetMemberPointsIfExpired } from "@/lib/loyalty/annualReset";
 import { isWelcomeVoucher, WELCOME_VOUCHER_REWARD_TEXT } from "@/lib/loyalty/welcomeVoucher";
@@ -4774,6 +4774,7 @@ export default function POSPage() {
           ...line,
           quantity: addedQty,
           qty: addedQty,
+          kdsSourceCartItemId: line?.kdsSourceCartItemId || line?.cartItemId || line?.id || null,
           cartItemId: `${line?.cartItemId || line?.id || "line"}-add-${Date.now()}-${index}`,
         };
       })
@@ -9427,10 +9428,7 @@ export default function POSPage() {
 
     const timestamp = new Date().toISOString();
     const nextItems = (ticket.items || []).map((item, idx) => {
-      const sameItem =
-        idx === index ||
-        (line.cartItemId && item.cartItemId === line.cartItemId) ||
-        (line.id && item.id === line.id && item.name === line.name);
+      const sameItem = idx === index;
       if (!sameItem) return item;
       return {
         ...item,
@@ -9462,13 +9460,7 @@ export default function POSPage() {
     const auditedTotal = Number(voidResult?.total_amount ?? nextTotal);
     await syncOpenTicketLineItems(ticket.id, auditedItems, storeId);
 
-    const { error: kdsError } = await markKdsTicketItemVoided(supabase, {
-      sourceType: "pos",
-      sourceId: ticket.id,
-      itemId: line.cartItemId || line.id || line.menuItemId || line.menu_item_id,
-      itemName: line.name,
-    });
-    if (kdsError) showToast("warn", "KDS Void Warning", kdsError.message);
+    // KDS synchronization is part of the saved-ticket database transaction.
 
     setSavedTickets((prev) =>
       prev.map((row) => (row.id === ticket.id ? { ...row, items: auditedItems, total_amount: auditedTotal } : row))

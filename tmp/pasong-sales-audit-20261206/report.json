@@ -1,0 +1,517 @@
+{
+  "productionReportTotals": {
+    "receiptNet": 144553.6,
+    "itemNet": 148718.2,
+    "refundedLines": [
+      {
+        "receipt": "P2005848",
+        "name": "Taiwan Brown Sugar",
+        "net": 1431,
+        "refund": 0
+      },
+      {
+        "receipt": "P3310902",
+        "name": "Chicken ala King",
+        "net": 358,
+        "refund": 0
+      },
+      {
+        "receipt": "P3310902",
+        "name": "Cheesecake Milk Tea",
+        "net": 129,
+        "refund": 0
+      }
+    ],
+    "salesCount": 332
+  },
+  "generatedAt": "2026-12-05T17:23:38.769Z",
+  "period": "December 1-5, 2026 Manila shift days",
+  "branch": "Pasong Tamo",
+  "summaries": {
+    "2026-12-04": {
+      "receipts": 75,
+      "gross": 35611,
+      "discount": 1036.4,
+      "refund": 0,
+      "net": 34574.6,
+      "payments": {
+        "Cash": 4150,
+        "CASH": 10056,
+        "QRPH - Bukupay": 7868.6,
+        "GRABFOOD": 2889,
+        "SHOPEEFOOD": 3382,
+        "QRPH": 6230
+      }
+    },
+    "2026-12-01": {
+      "receipts": 66,
+      "gross": 37057,
+      "discount": 1950.6,
+      "refund": 0,
+      "net": 35106.4,
+      "payments": {
+        "GCASH": 5199.1,
+        "GRABFOOD": 3321,
+        "CASH": 8771.5,
+        "QRPH - Bukupay": 4239.8,
+        "SHOPEEFOOD": 1009,
+        "Cash": 12566
+      }
+    },
+    "2026-12-05": {
+      "receipts": 84,
+      "gross": 38688,
+      "discount": 2451.2,
+      "refund": 487,
+      "net": 35749.8,
+      "payments": {
+        "Cash": 6138,
+        "QRPH - Bukupay": 10234,
+        "GRABFOOD": 1579,
+        "QRPH": 1000,
+        "CASH": 11836.8,
+        "SHOPEEFOOD": 4096,
+        "GCASH": 666,
+        "JUJA e-GC": 200
+      }
+    },
+    "2026-12-03": {
+      "receipts": 55,
+      "gross": 22069,
+      "discount": 623.6,
+      "refund": 0,
+      "net": 21445.4,
+      "payments": {
+        "CASH": 12390,
+        "SHOPEEFOOD": 3016,
+        "QRPH - Bukupay": 1389.4,
+        "QRPH": 3000,
+        "GRABFOOD": 1650
+      }
+    },
+    "2026-12-02": {
+      "receipts": 52,
+      "gross": 19341,
+      "discount": 232.6,
+      "refund": 1431,
+      "net": 17677.4,
+      "payments": {
+        "CASH": 8584.2,
+        "Cash": 3100,
+        "QRPH - Bukupay": 2715.2,
+        "GRABFOOD": 2117,
+        "SHOPEEFOOD": 1172
+      }
+    }
+  },
+  "closeReports": [
+    {
+      "date": "2026-12-01",
+      "id": "close-1796143190822",
+      "receipts": 66,
+      "record_net": 35106.4,
+      "snapshot_net": 35106.4,
+      "snapshot_payments": 35106.4,
+      "expected_cash": 26337.500000000004,
+      "counted_cash": 27953,
+      "cash_difference": 1615.5,
+      "start": "2026-12-01T02:01:39.062Z",
+      "end": "2026-12-01T16:39:50.822Z"
+    },
+    {
+      "date": "2026-12-02",
+      "id": "close-1796228922412",
+      "receipts": 52,
+      "record_net": 17677.4,
+      "snapshot_net": 17677.4,
+      "snapshot_payments": 17688.4,
+      "expected_cash": 16684.2,
+      "counted_cash": 16735,
+      "cash_difference": 50.8,
+      "start": "2026-12-02T01:57:54.640Z",
+      "end": "2026-12-02T16:28:42.412Z"
+    },
+    {
+      "date": "2026-12-03",
+      "id": "close-1796315470978",
+      "receipts": 55,
+      "record_net": 21445.4,
+      "snapshot_net": 21445.400000000005,
+      "snapshot_payments": 21445.4,
+      "expected_cash": 17390.000000000004,
+      "counted_cash": 17388,
+      "cash_difference": -2,
+      "start": "2026-12-03T01:49:30.162Z",
+      "end": "2026-12-03T16:31:10.978Z"
+    },
+    {
+      "date": "2026-12-04",
+      "id": "close-1796401070070",
+      "receipts": 75,
+      "record_net": 34574.6,
+      "snapshot_net": 34574.600000000006,
+      "snapshot_payments": 34575.6,
+      "expected_cash": 19206,
+      "counted_cash": 19205,
+      "cash_difference": -1,
+      "start": "2026-12-04T02:08:42.320Z",
+      "end": "2026-12-04T16:17:50.070Z"
+    }
+  ],
+  "anomalies": [],
+  "paymentDiffs": [
+    {
+      "receipt": "P5607422",
+      "date": "2026-12-02",
+      "status": "paid",
+      "payment": "Cash ₱100.00 + QRPH - Bukupay ₱129.00",
+      "gross": 218,
+      "discount": 0,
+      "net": 218,
+      "refund": 0,
+      "split_total": 229,
+      "difference": 11,
+      "splits": [
+        {
+          "amount": 100,
+          "method": "Cash"
+        },
+        {
+          "amount": 129,
+          "method": "QRPH - Bukupay"
+        }
+      ],
+      "metadata": {
+        "cash_change": null,
+        "web_order_id": null,
+        "cash_tendered": null,
+        "payment_label": "Cash ₱100.00 + QRPH - Bukupay ₱129.00",
+        "open_ticket_id": null,
+        "order_discount": null,
+        "payment_splits": [
+          {
+            "amount": 100,
+            "method": "Cash"
+          },
+          {
+            "amount": 129,
+            "method": "QRPH - Bukupay"
+          }
+        ],
+        "discount_claims": [],
+        "saved_ticket_id": null,
+        "discount_claim_key": null
+      }
+    },
+    {
+      "receipt": "P7782347",
+      "date": "2026-12-04",
+      "status": "paid",
+      "payment": "QRPH - Bukupay ₱149.00 + Cash ₱150.00",
+      "gross": 298,
+      "discount": 0,
+      "net": 298,
+      "refund": 0,
+      "split_total": 299,
+      "difference": 1,
+      "splits": [
+        {
+          "amount": 149,
+          "method": "QRPH - Bukupay"
+        },
+        {
+          "amount": 150,
+          "method": "Cash"
+        }
+      ],
+      "metadata": {
+        "cash_change": null,
+        "web_order_id": null,
+        "cash_tendered": null,
+        "payment_label": "QRPH - Bukupay ₱149.00 + Cash ₱150.00",
+        "open_ticket_id": null,
+        "order_discount": null,
+        "payment_splits": [
+          {
+            "amount": 149,
+            "method": "QRPH - Bukupay"
+          },
+          {
+            "amount": 150,
+            "method": "Cash"
+          }
+        ],
+        "discount_claims": [],
+        "saved_ticket_id": null,
+        "discount_claim_key": null
+      }
+    }
+  ],
+  "lineDiffs": [
+    {
+      "receipt": "P1507474",
+      "date": "2026-12-03",
+      "status": "paid",
+      "payment": "QRPH - Bukupay",
+      "gross": 238,
+      "discount": 47.6,
+      "net": 190.4,
+      "refund": 0,
+      "item_net": 238,
+      "difference": 47.6,
+      "item_gross": 238,
+      "item_discount": 0,
+      "metadata": {
+        "cash_change": null,
+        "web_order_id": null,
+        "cash_tendered": null,
+        "payment_label": "QRPH - Bukupay",
+        "open_ticket_id": null,
+        "order_discount": {
+          "id": "1a085c64-1115-4afe-9f5d-e1c80c20f0af",
+          "name": "Whole Order Discount",
+          "type": "percent",
+          "amount": 47.6,
+          "manual_label": "20%"
+        },
+        "payment_splits": [],
+        "discount_claims": [],
+        "saved_ticket_id": null,
+        "discount_claim_key": null
+      }
+    },
+    {
+      "receipt": "P8871668",
+      "date": "2026-12-04",
+      "status": "paid",
+      "payment": "QRPH - Bukupay",
+      "gross": 220,
+      "discount": 44,
+      "net": 176,
+      "refund": 0,
+      "item_net": 220,
+      "difference": 44,
+      "item_gross": 220,
+      "item_discount": 0,
+      "metadata": {
+        "cash_change": null,
+        "web_order_id": null,
+        "cash_tendered": null,
+        "payment_label": "QRPH - Bukupay",
+        "open_ticket_id": null,
+        "order_discount": {
+          "id": "1a085c64-1115-4afe-9f5d-e1c80c20f0af",
+          "name": "Whole Order Discount",
+          "type": "percent",
+          "amount": 44,
+          "manual_label": "20%"
+        },
+        "payment_splits": [],
+        "discount_claims": [],
+        "saved_ticket_id": null,
+        "discount_claim_key": null
+      }
+    },
+    {
+      "receipt": "P1095748",
+      "date": "2026-12-05",
+      "status": "paid",
+      "payment": "CASH",
+      "gross": 2155,
+      "discount": 2155,
+      "net": 0,
+      "refund": 0,
+      "item_net": 2155,
+      "difference": 2155,
+      "item_gross": 2155,
+      "item_discount": 0,
+      "metadata": {
+        "cash_change": 0,
+        "web_order_id": null,
+        "cash_tendered": 0,
+        "payment_label": "CASH",
+        "open_ticket_id": "ae005106-6e0a-482b-9aea-9aa5e6bfa47b",
+        "order_discount": {
+          "id": "1a085c64-1115-4afe-9f5d-e1c80c20f0af",
+          "name": "Whole Order Discount",
+          "type": "percent",
+          "amount": 2155,
+          "manual_label": "100%"
+        },
+        "payment_splits": [],
+        "discount_claims": [],
+        "saved_ticket_id": "ae005106-6e0a-482b-9aea-9aa5e6bfa47b",
+        "discount_claim_key": null
+      }
+    }
+  ],
+  "duplicateReceipts": [],
+  "unconvertedWeb": [],
+  "duplicateOpens": [
+    {
+      "id": "open-1796436418930",
+      "previous": "open-1796435386832",
+      "businessDate": "2026-12-05",
+      "between": [],
+      "net": 0
+    }
+  ],
+  "vouchers": [
+    {
+      "booking_id": "fb442942-9b03-43bd-8d29-783bbe34de35",
+      "amount": "2000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-02T08:05:50.697Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "8730b443-2d70-4287-9e5f-48aeb97d89e2",
+      "shift_id": "open-1796176674640"
+    },
+    {
+      "booking_id": "4669d3d2-0ab4-4f50-907f-dd4bc50992de",
+      "amount": "1000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-02T12:29:02.578Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "f2c089c1-2ebb-4dc0-a7f7-a6fe0a18fec1",
+      "shift_id": "open-1796176674640"
+    },
+    {
+      "booking_id": "7729e08a-e169-4503-9453-f3943b10b409",
+      "amount": "1000.00",
+      "payment_method": "QRPH",
+      "collected_at": "2026-12-03T03:58:43.148Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "f64ddeb0-c92b-47d5-ba06-f612386ef4ee",
+      "shift_id": "open-1796262570162"
+    },
+    {
+      "booking_id": "d1af9268-8b26-4751-bd8c-51d78838bcb4",
+      "amount": "1000.00",
+      "payment_method": "QRPH",
+      "collected_at": "2026-12-03T06:05:50.056Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "ec144e7f-383e-457f-abf4-52ff48e41acb",
+      "shift_id": "open-1796262570162"
+    },
+    {
+      "booking_id": "8034076d-5ca5-4f2a-87d4-55bcab0ce490",
+      "amount": "1000.00",
+      "payment_method": "QRPH",
+      "collected_at": "2026-12-03T10:23:37.559Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "8c73a40c-b29d-44ba-a938-83d654054b9d",
+      "shift_id": "open-1796262570162"
+    },
+    {
+      "booking_id": "c433c8dd-d626-4f8d-b240-14a4949a8e10",
+      "amount": "1000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-04T06:10:57.873Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "dfe191ab-0a38-42c3-b4fe-4ad9475e2648",
+      "shift_id": "open-1796350122320"
+    },
+    {
+      "booking_id": "a314b300-0c43-44ab-8580-ef0364d538ed",
+      "amount": "1000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-04T06:11:12.193Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "f9d61394-c138-43dc-bab0-bff30c414b3c",
+      "shift_id": "open-1796350122320"
+    },
+    {
+      "booking_id": "2979d5a4-5334-44ef-8103-77281ec62935",
+      "amount": "1000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-04T09:06:28.551Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "d2db8f47-5a20-4de4-90d8-a3fc1f79ca7c",
+      "shift_id": "open-1796350122320"
+    },
+    {
+      "booking_id": "e4d082fb-f571-4186-a89d-f76bc4fcfc11",
+      "amount": "2000.00",
+      "payment_method": "Cash",
+      "collected_at": "2026-12-04T06:11:06.224Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "f952e4bf-e021-4e81-a9dd-ee9d6f56f2df",
+      "shift_id": "open-1796350122320"
+    },
+    {
+      "booking_id": "8683b276-472f-41a5-a5ed-af666d7c5414",
+      "amount": "1000.00",
+      "payment_method": "QRPH",
+      "collected_at": "2026-12-05T07:09:51.833Z",
+      "redeemed_order_id": null,
+      "collection_order_id": "3c221439-fae5-4779-bb09-fabe2dac64f0",
+      "shift_id": "open-1796436418930"
+    }
+  ],
+  "gc": [],
+  "verifiedFindings": [
+    [
+      "Split payment",
+      "P5607422",
+      "December 2",
+      11,
+      "Bill ₱218; Cash ₱100 + QRPH–Bukupay ₱129 = ₱229. Payment entries exceed bill by ₱11. Actual payment/change requires cashier or processor verification."
+    ],
+    [
+      "Split payment",
+      "P7782347",
+      "December 4",
+      1,
+      "Bill ₱298; QRPH–Bukupay ₱149 + Cash ₱150 = ₱299. Payment entries exceed bill by ₱1."
+    ],
+    [
+      "Whole-order discount missing from item totals",
+      "P1507474",
+      "December 3",
+      47.6,
+      "Receipt net ₱190.40; item rows still total ₱238."
+    ],
+    [
+      "Whole-order discount missing from item totals",
+      "P8871668",
+      "December 4",
+      44,
+      "Receipt net ₱176; item rows still total ₱220."
+    ],
+    [
+      "100% whole-order discount missing from item totals",
+      "P1095748",
+      "December 5",
+      2155,
+      "Receipt net is zero; item rows still total ₱2,155. Review whether the 100% discount was intended."
+    ],
+    [
+      "Full refund remains in all-status item report",
+      "P2005848",
+      "December 2",
+      1431,
+      "Receipt refunded in full; current report calculation leaves item net ₱1,431 because item refund_amount is zero."
+    ],
+    [
+      "Full refund remains in all-status item report",
+      "P3310902",
+      "December 5",
+      487,
+      "Receipt refunded in full; current report calculation leaves item net ₱487 because item refund_amount is zero."
+    ],
+    [
+      "Reservation-credit mismatch",
+      "P7836701",
+      "December 4",
+      1000,
+      "Current voucher credit is ₱2,000; the linked collection receipt is ₱1,000. No other linked collection/top-up order was found for this booking. This does not establish that additional cash was actually collected."
+    ]
+  ],
+  "totals": {
+    "gross": 152766,
+    "discount": 6294.4,
+    "refund": 1918,
+    "net": 144553.60000000003,
+    "receipts": 332
+  }
+}

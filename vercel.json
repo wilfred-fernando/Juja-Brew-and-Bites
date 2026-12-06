@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/bookings/advance-order-reminders",
+      "schedule": "0 0 * * *"
+    },
+    {
       "path": "/api/customer/voucher-notifications",
       "schedule": "0 0 * * *"
     },
