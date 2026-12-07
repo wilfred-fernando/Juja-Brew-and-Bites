@@ -880,8 +880,32 @@ export default function AdminBookingsDashboard() {
       payment_method: b.payment_method || "",
       deposit_amount: Number(b.deposit_amount || 0),
       reservation_fee_locked: Boolean(reservationCredit || creditError),
+      advancePayment: { amount: "", method: "", requestId: crypto.randomUUID() },
       reservation_fee_lookup_error: Boolean(creditError),
     });
+  }
+
+  async function recordAdvancePayment() {
+    const { booking, advancePayment } = editModal;
+    if (editLoading || !advancePayment.amount || !advancePayment.method) return;
+    setEditLoading(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch("/api/admin/booking-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token || ""}` },
+        body: JSON.stringify({ action: "advance_payment", bookingId: booking.id, ...advancePayment }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setEditModal(current => ({ ...current, advancePayment: {
+        amount: "", method: "", requestId: crypto.randomUUID(), receiptNumber: result.receiptNumber,
+      } }));
+    } catch (error) {
+      alert(error.message || "Unable to record advance payment.");
+    } finally {
+      setEditLoading(false);
+    }
   }
 
   async function saveAdminUpdate() {
@@ -2216,6 +2240,28 @@ export default function AdminBookingsDashboard() {
                   <option value="Waived">Waived</option>
                 </select>
               </div>
+
+              {editModal.booking.status === "confirmed" && editModal.advancePayment && (
+                <fieldset disabled={editLoading} className="md:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+                  <legend className="px-1 text-sm font-semibold">Advance payment received</legend>
+                  <label className="text-xs">Amount (₱)
+                    <input type="number" min="0.01" step="0.01" value={editModal.advancePayment.amount}
+                      onChange={event => setEditModal(current => ({ ...current, advancePayment: { ...current.advancePayment, amount: event.target.value } }))}
+                      className="mt-1 w-full rounded-xl border border-slate-200 p-2 text-sm" />
+                  </label>
+                  <label className="text-xs">Payment method
+                    <select value={editModal.advancePayment.method}
+                      onChange={event => setEditModal(current => ({ ...current, advancePayment: { ...current.advancePayment, method: event.target.value } }))}
+                      className="mt-1 w-full rounded-xl border border-slate-200 p-2 text-sm">
+                      <option value="">Select a method</option><option>Cash</option><option>Card</option><option>QRPH</option>
+                    </select>
+                  </label>
+                  <button type="button" onClick={recordAdvancePayment}
+                    disabled={!(Number(editModal.advancePayment.amount) > 0) || !editModal.advancePayment.method}
+                    className="rounded-xl bg-slate-900 p-2 text-sm text-white disabled:opacity-50">Record payment in current shift</button>
+                  {editModal.advancePayment.receiptNumber && <p role="status" className="text-sm text-emerald-800">Receipt {editModal.advancePayment.receiptNumber} recorded.</p>}
+                </fieldset>
+              )}
 
               {editModal.booking.update_request_status === "pending" && (
                 <div className="md:col-span-2">
