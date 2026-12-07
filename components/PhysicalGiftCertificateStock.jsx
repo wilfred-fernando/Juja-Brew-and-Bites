@@ -28,8 +28,6 @@ export default function PhysicalGiftCertificateStock() {
   }
   const stockGroups = [...groupsById.values()].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || a.id.localeCompare(b.id));
   for (const group of stockGroups) group.batches.sort((a, b) => (a.stock_sequence || 0) - (b.stock_sequence || 0) || a.id.localeCompare(b.id));
-  const selectable = batches.flatMap(batch => batch.booking_gc_certificates.map(gc => gc.id));
-  const allChecked = selectable.length > 0 && selectable.every(id => checked.includes(id));
   async function downloadSelected() {
     if (downloading || !checked.length) return;
     setDownloading(true); setError("");
@@ -86,15 +84,20 @@ export default function PhysicalGiftCertificateStock() {
     <div className="flex flex-wrap items-end gap-3"><label>Quantity (1–100)<input type="number" min="1" max="100" disabled={busy || Boolean(request.current)} value={quantity} onChange={e => setQuantity(Number(e.target.value))} className="ml-2 w-24 rounded border p-2" /></label><button type="button" disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > 100 || !validUntil || (purpose === "complimentary" && reason.trim().length < 3)} onClick={generate} className="rounded bg-green-800 px-4 py-2 text-white">{busy ? "Generating…" : request.current ? "Retry generation" : purpose === "complimentary" ? "Generate complimentary stock" : "Generate unsold stock"}</button><button type="button" onClick={refresh} className="rounded border px-4 py-2">Refresh stock</button></div>
     {error && <p role="alert" className="text-red-700">{error}</p>}{message && <p role="status">{message}</p>}
     <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2"><input type="checkbox" disabled={downloading || !selectable.length} checked={allChecked} onChange={e => setChecked(e.target.checked ? selectable : [])} />Select all physical stock</label>
       <span>{checked.length} selected</span>
       <button type="button" disabled={downloading || !checked.length} onClick={downloadSelected} className="rounded bg-green-800 px-4 py-2 text-white disabled:opacity-40">{downloading ? "Preparing ZIP…" : "Download selected (ZIP)"}</button>
     </div>
     {downloadProgress && <p role="status">{downloadProgress}</p>}
-    <div className="max-h-[70dvh] space-y-4 overflow-y-auto overscroll-contain pr-2 pb-2">{stockGroups.map(group => <section key={group.id} className="space-y-2 rounded-xl border p-3">
+    <div className="max-h-[70dvh] space-y-4 overflow-y-auto overscroll-contain pr-2 pb-2">{stockGroups.map(group => {
+      const ids = group.batches.flatMap(batch => batch.booking_gc_certificates.map(gc => gc.id));
+      const selectedCount = ids.filter(id => checked.includes(id)).length;
+      return <section key={group.id} className="space-y-2 rounded-xl border p-3">
       <div className="rounded-lg bg-slate-50 p-3">
         <h3 className="font-semibold">Created {new Date(group.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })} · {group.batches.reduce((count, batch) => count + batch.booking_gc_certificates.length, 0)} GCs{group.batches[0].gift_identification ? ` · ${group.batches[0].gift_identification}` : ""}</h3>
         <p className="break-all text-xs text-slate-500">Batch: {group.id}</p>
+        <label className="mt-2 flex items-center gap-2"><input type="checkbox" aria-label={`Select all GCs in batch ${group.id}`} disabled={downloading || !ids.length} checked={ids.length > 0 && selectedCount === ids.length}
+          ref={element => { if (element) element.indeterminate = selectedCount > 0 && selectedCount < ids.length; }}
+          onChange={event => { const select = event.target.checked; setChecked(previous => select ? [...new Set([...previous, ...ids])] : previous.filter(id => !ids.includes(id))); }} />Select all in this batch <span className="text-sm text-slate-600">({selectedCount} of {ids.length} selected)</span></label>
       </div>
       {group.batches.map(batch => {
       const gift = batch.stock_purpose === "complimentary";
@@ -107,7 +110,7 @@ export default function PhysicalGiftCertificateStock() {
         {!gift && batch.gift_valid_until && <p className="text-sm text-slate-600">Valid until {batch.gift_valid_until} · Fixed at generation</p>}
         {gift ? <p className="text-sm text-slate-600">{batch.gift_reason} · Not for sale · Valid until {new Date(new Date(batch.expires_at).getTime() - 1).toLocaleDateString("en-PH", { timeZone: "Asia/Manila" })}</p> : <button type="button" disabled={busy} onClick={() => { setSelected(batch); setStoreId(""); }} className="rounded border px-3 py-2">Record paid sale</button>}
       </div>;
-    })}</section>)}</div>
+    })}</section>; })}</div>
     {selected && <div className="space-y-4 border-t pt-4"><h3 className="font-semibold">Sell {selected.booking_gc_certificates[0]?.code}</h3><label>Sale branch<select disabled={busy} value={storeId} onChange={e => setStoreId(e.target.value)} className="ml-2 rounded border p-2"><option value="">Select branch</option>{GIFT_CERTIFICATE_PAYMENT_BRANCHES.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>{storeId && <GiftCertificatePurchaseForm key={`${selected.id}:${storeId}`} source="pos" storeId={storeId} stockBatchId={selected.id} onBusyChange={setBusy} onCreated={() => { setSelected(null); setMessage("Paid sale recorded. The physical certificate is now active; no email was sent."); refresh(); }} />}</div>}
   </section>;
 }
