@@ -29,7 +29,7 @@ export async function GET(request) {
       certificates.push(...data);
       if (data.length < 500) break;
     }
-    certificates.sort((a, b) => b.booking_gc_batches.created_at.localeCompare(a.booking_gc_batches.created_at) || a.sequence_number - b.sequence_number);
+
     return Response.json(monitorCertificates(certificates, Object.fromEntries(params)), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return Response.json({ error: error.message || "Unable to load e-GC monitoring." }, { status: 500 });
