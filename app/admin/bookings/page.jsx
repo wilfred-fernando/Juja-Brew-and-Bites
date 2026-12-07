@@ -311,6 +311,31 @@ export default function AdminBookingsDashboard() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const [editModal, setEditModal] = useState(null);
+  const historyBookingId = editModal?.booking.status === "confirmed" ? editModal.booking.id : null;
+  const latestAdvanceReceipt = editModal?.advancePayment?.receiptNumber;
+  const [advanceHistory, setAdvanceHistory] = useState(null);
+
+  useEffect(() => {
+    setAdvanceHistory(null);
+    if (!historyBookingId) return;
+    const controller = new AbortController();
+    async function loadAdvanceHistory() {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const response = await fetch(`/api/admin/booking-payment?bookingId=${encodeURIComponent(historyBookingId)}`, {
+          headers: { Authorization: `Bearer ${data.session?.access_token || ""}` },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Unable to load advance payment history.");
+        const { payments } = await response.json();
+        if (!controller.signal.aborted) setAdvanceHistory({ bookingId: historyBookingId, payments });
+      } catch {
+        if (!controller.signal.aborted) setAdvanceHistory({ bookingId: historyBookingId, error: true });
+      }
+    }
+    loadAdvanceHistory();
+    return () => controller.abort();
+  }, [historyBookingId, latestAdvanceReceipt]);
   const [editLoading, setEditLoading] = useState(false);
   const [manualVenue, setManualVenue] = useState("function_room");
   const outdoorManual = manualVenue === "outdoor_event";
@@ -2260,6 +2285,23 @@ export default function AdminBookingsDashboard() {
                     disabled={!(Number(editModal.advancePayment.amount) > 0) || !editModal.advancePayment.method}
                     className="rounded-xl bg-slate-900 p-2 text-sm text-white disabled:opacity-50">Record payment in current shift</button>
                   {editModal.advancePayment.receiptNumber && <p role="status" className="text-sm text-emerald-800">Receipt {editModal.advancePayment.receiptNumber} recorded.</p>}
+                  <div className="col-span-full border-t border-slate-200 pt-2 text-sm">
+                    <p className="font-medium">Recorded advance payments</p>
+                    {advanceHistory?.bookingId !== historyBookingId ? <p>Loading payment history…</p>
+                      : advanceHistory.error ? <p role="alert">Unable to load payment history. Reopen the booking to try again.</p>
+                      : advanceHistory.payments.length === 0 ? <p>No advance payments recorded.</p>
+                      : <ul className="mt-1 space-y-1">
+                        {advanceHistory.payments.map(payment => (
+                          <li key={payment.order_id}>
+                            {formatPeso(payment.amount)} · {payment.payment_method}
+                            {payment.order?.receipt_number && ` · Receipt ${payment.order.receipt_number}`}
+                            {payment.order?.paid_at && ` · ${bookingDateTime(payment.order.paid_at)}`}
+                            {Number(payment.order?.refund_amount) > 0 && " · Refunded"}
+                            {payment.order?.status && payment.order.status !== "paid" && ` · ${payment.order.status}`}
+                          </li>
+                        ))}
+                      </ul>}
+                  </div>
                 </fieldset>
               )}
 
