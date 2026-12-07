@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { excludesFunctionRoomLoyalty } from "@/lib/bookings/loyaltyEligibility.mjs";
 import { reservationBookingName, reservationReceiptItems } from "@/lib/bookings/receiptDisplay.mjs";
 import { bookingDisplayLabel, bookingReceiptLabel } from "@/lib/bookings/posBookingDisplay.mjs";
-import { bookingsForSavedTicket } from "@/lib/bookings/resumedBooking.mjs";
+import { bookingsForSavedTicket, savedTicketBookingLocked } from "@/lib/bookings/resumedBooking.mjs";
 import ChargedDiningOptionDialog from "@/components/pos/ChargedDiningOptionDialog";
 import { isMenuItemAvailableAtBranch, saveBranchMenuStock, updateCatalogBranchStock, withBranchMenuAvailability, updateCatalogOptionAvailability } from "@/lib/menuAvailability.mjs";
 import AvailabilityToggle from "@/components/AvailabilityToggle";
@@ -4427,6 +4427,7 @@ export default function POSPage() {
   const [customers, setCustomers] = useState([]);
   const [diningOptions, setDiningOptions] = useState([]);
   const [confirmedBookings, setConfirmedBookings] = useState([]);
+  const [bookingTicket, setBookingTicket] = useState(null);
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const bookingFetchVersionRef = useRef(0);
   const [reservationCollections, setReservationCollections] = useState([]);
@@ -4578,6 +4579,8 @@ export default function POSPage() {
   const diningReferencePlaceholder = (isGrabDiningOption || isShopeeDiningOption) ? "335" : "A1 / Private Event";
   const ticketDiningLabel = requiresDiningReference && trimmedGrabOrderNumber ? `${diningOptionName} ${trimmedGrabOrderNumber}` : diningOptionName;
   const selectedBooking = isVipBooking ? confirmedBookings.find(row => row.id === trimmedGrabOrderNumber) : null;
+  const bookingSelectionLocked = Boolean(originalTicketId)
+    && (bookingTicket?.id !== originalTicketId || savedTicketBookingLocked(bookingTicket));
   const bookingLabelMetadata = { ...(savedTickets || []).find(row => row.id === originalTicketId), reservation_booking_name: selectedBooking?.customer_name };
   const reservationCredit = Number(selectedBooking?.voucher?.amount || 0);
   const reservationSummary = useMemo(() => reservationCollectionSummary(reservationCollections), [reservationCollections]);
@@ -5229,13 +5232,17 @@ export default function POSPage() {
     const version = ++bookingFetchVersionRef.current;
     setBookingsLoading(true);
     try {
-      const [listResult, ticketResult] = await Promise.all([
+      const [listResult, ticketResult, savedTicketResult] = await Promise.all([
         supabase.rpc("list_pos_confirmed_bookings", { p_store_id: storeId }),
         originalTicketId ? supabase.rpc("get_pos_saved_ticket_booking", { p_store_id: storeId, p_ticket_id: originalTicketId }) : Promise.resolve({ data: null }),
+        originalTicketId ? supabase.from("open_tickets").select("id, order_type")
+          .eq("id", originalTicketId).eq("store_id", storeId).maybeSingle() : Promise.resolve({ data: null }),
       ]);
       if (version !== bookingFetchVersionRef.current) return;
-      if (listResult.error || ticketResult.error) throw listResult.error || ticketResult.error;
-      setConfirmedBookings(bookingsForSavedTicket(listResult.data || [], ticketResult.data, Boolean(originalTicketId)));
+      if (listResult.error || ticketResult.error || savedTicketResult.error) throw listResult.error || ticketResult.error || savedTicketResult.error;
+      setBookingTicket(savedTicketResult.data);
+      setConfirmedBookings(bookingsForSavedTicket(listResult.data || [], ticketResult.data,
+        Boolean(originalTicketId) && savedTicketBookingLocked(savedTicketResult.data)));
       setBookingError("");
     } catch (error) {
       if (version === bookingFetchVersionRef.current) setBookingError(error.message || "Unable to load bookings. Tap Refresh to retry.");
@@ -5272,7 +5279,7 @@ export default function POSPage() {
     return () => { supabase.removeChannel(channel); };
   }, [storeId, supabase, fetchConfirmedBookings]);
   const bookingControl = isVipBooking ? <BookingReservationSelector
-    bookings={confirmedBookings} selectedId={trimmedGrabOrderNumber} busy={bookingBusy || charging} loading={bookingsLoading} selectionLocked={Boolean(originalTicketId)}
+    bookings={confirmedBookings} selectedId={trimmedGrabOrderNumber} busy={bookingBusy || charging} loading={bookingsLoading} selectionLocked={bookingSelectionLocked}
     error={bookingError} onRefresh={() => fetchConfirmedBookings().catch(() => {})}
     onSelect={id => { setGrabOrderNumber(id); bookingCheckoutKeyRef.current = crypto.randomUUID(); }}
     onCollect={async (id, method) => {
@@ -7075,7 +7082,7 @@ export default function POSPage() {
     if (originalTicketId) {
       let { data: existingTicket, error: existingTicketError } = await supabase
         .from("open_tickets")
-        .select("id, store_id, items, created_at")
+        .select("id, store_id, items, created_at, order_type")
         .eq("id", originalTicketId)
         .eq("store_id", storeId)
         .maybeSingle();
@@ -7086,17 +7093,26 @@ export default function POSPage() {
         throw new Error("Saved ticket was not updated. Please reopen the saved ticket and try again.");
       }
       assertTicketInCurrentStore(existingTicket, "update it");
+      if (isVipBooking && savedTicketBookingLocked(existingTicket) && existingTicket.order_type !== name) {
+        throw new Error("This ticket is already tagged to a booking. Reopen it from Saved Tickets.");
+      }
 
       const savedTicketId = existingTicket.id;
       const previousLineItemsByTicket = await fetchOpenTicketLineItems([savedTicketId], storeId);
       const previousSavedItems = previousLineItemsByTicket.get(String(savedTicketId)) || existingTicket.items || [];
       const addedItems = getAddedTicketLines(previousSavedItems, savedItems);
 
-      const { data: ticketRow, error } = await supabase
+      let ticketUpdate = supabase
         .from("open_tickets")
         .update(payload)
         .eq("id", savedTicketId)
-        .eq("store_id", storeId)
+        .eq("store_id", storeId);
+      if (isVipBooking) {
+        ticketUpdate = existingTicket.order_type == null
+          ? ticketUpdate.is("order_type", null)
+          : ticketUpdate.eq("order_type", existingTicket.order_type);
+      }
+      const { data: ticketRow, error } = await ticketUpdate
         .select("id, store_id, created_at")
         .maybeSingle();
 
@@ -9703,6 +9719,9 @@ export default function POSPage() {
   async function handleChargeOrder() {
     if (isVipBooking) {
       if (!selectedBooking) return showToast("error", "Booking Required", "Select a confirmed booking.");
+      if (originalTicketId && bookingTicket?.order_type !== ticketDiningLabel) {
+        return showToast("warn", "Save Booking Tag", "Save the ticket with this booking and reopen it before charging.");
+      }
       if (Number(selectedBooking.deposit_amount) > 0 && selectedBooking.payment_method !== "Waived" && !selectedBooking.voucher)
         return showToast("error", "Reservation Fee Required", "Record the reservation fee before final checkout.");
       if (totalDue < reservationCredit) return showToast("error", "Bill Below Reservation Credit", "The final bill must cover the reservation voucher in full.");
