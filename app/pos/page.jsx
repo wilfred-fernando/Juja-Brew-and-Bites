@@ -2646,6 +2646,9 @@ function SavedTicketsModal({
   onRefresh,
   onVoid,
   onVoidItem,
+  onReprintOrderSlip,
+  onReprintCupLabels,
+  reprintingSavedTicket = null,
   auditLogs = [],
   auditLoading = false,
   onRefreshAudit,
@@ -2788,6 +2791,16 @@ function SavedTicketsModal({
           <p><span className="font-bold text-slate-700">Last updated:</span> {selectedTicket ? formatReceiptDateTime(selectedTicket.updated_at || selectedTicket.created_at) : ""} PHT</p>
         </div>
         <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+          {mode === "resume" && <div className="mb-3 grid grid-cols-2 gap-2">
+            <button type="button" disabled={Boolean(reprintingSavedTicket) || selectedActiveItems.length === 0}
+              onClick={() => onReprintOrderSlip(selectedTicket)} className="min-h-11 rounded-lg border px-2 text-xs font-bold disabled:opacity-40">
+              {reprintingSavedTicket === "slip" ? "Printing Slip…" : "Reprint Order Slip"}
+            </button>
+            <button type="button" disabled={Boolean(reprintingSavedTicket) || selectedActiveItems.length === 0}
+              onClick={() => onReprintCupLabels(selectedTicket)} className="min-h-11 rounded-lg border px-2 text-xs font-bold disabled:opacity-40">
+              {reprintingSavedTicket === "labels" ? "Printing Labels…" : "Reprint Cup Labels"}
+            </button>
+          </div>}
           {(selectedTicket?.items || []).map((line, idx) => {
             const voided = isVoidedLine(line);
             const details = receiptItemDisplayLines(line);
@@ -4514,6 +4527,8 @@ export default function POSPage() {
   const [reprintingReceipt, setReprintingReceipt] = useState(false);
   const [reprintingOrderSlip, setReprintingOrderSlip] = useState(false);
   const [reprintingCupLabel, setReprintingCupLabel] = useState(false);
+  const [reprintingSavedTicket, setReprintingSavedTicket] = useState(null);
+  const savedTicketPrintBusy = useRef(false);
   const [startingCash, setStartingCash] = useState("");
   const [shiftCashOpen, setShiftCashOpen] = useState(false);
   const [shiftCashMode, setShiftCashMode] = useState("open");
@@ -8671,6 +8686,52 @@ export default function POSPage() {
     }
   }
 
+  async function reprintSavedTicket(ticket, kind) {
+    if (!ticket?.id || savedTicketPrintBusy.current) return;
+    savedTicketPrintBusy.current = true;
+    setReprintingSavedTicket(kind);
+    try {
+      assertTicketInCurrentStore(ticket, "reprint it");
+      const { data: fresh, error } = await supabase.from("open_tickets")
+        .select("id, store_id, ticket_name, order_type, customer_id, items, total_amount, created_at")
+        .eq("id", ticket.id).eq("store_id", storeId).maybeSingle();
+      if (error) throw error;
+      if (!fresh) throw new Error("This saved ticket is no longer available. Refresh Saved Tickets.");
+      const lineItems = await fetchOpenTicketLineItems([fresh.id], storeId);
+      const printCart = enrichOrderItemsForKds((lineItems.get(String(fresh.id)) || fresh.items || [])
+        .filter(line => !isVoidedLine(line) && Number(line.quantity || line.qty || 0) > 0));
+      if (!printCart.length) throw new Error("This ticket has no active items to print.");
+      const dining = bookingDisplayLabel(fresh.order_type || fresh.ticket_name, confirmedBookings, fresh);
+      const customer = customers.find(row => row.id === fresh.customer_id)?.name || "Walk-in";
+      if (kind === "slip") {
+        const count = await autoPrintOrderSlip({ orderId: fresh.id, slipCart: printCart,
+          slipDining: dining, slipCustomer: customer, slipBookingName: "", slipTotal: Number(fresh.total_amount || 0),
+          printedAt: new Date(), titleSuffix: " REPRINT", throwOnError: true });
+        if (!count) throw new Error("No order slips are enabled for these items.");
+        showToast("success", "Order Slip Reprinted", `${count} order slip(s) sent to the printer.`);
+      } else {
+        const groups = await loadBarPrinterCategories(storeId);
+        const bar = groups.find(group => group.key === "bar");
+        if (!bar?.categoryIds?.length && !bar?.categoryNames?.length) throw new Error("Bar printer categories are not configured for this branch.");
+        const labels = buildCupLabels({ orderId: fresh.id, cart: printCart, diningOptionName: dining,
+          printedAt: fresh.created_at || new Date(),
+          storeName: currentStore?.store_name || currentStore?.name || "Juja Brew & Bites",
+          barCategoryIds: bar.categoryIds, barCategoryNames: bar.categoryNames });
+        if (!labels.length) {
+          showToast("info", "No Cup Labels", "This ticket has no items assigned to the Bar printer group.");
+          return;
+        }
+        for (const label of labels) await printByRoleWhenReady("cup_label", label);
+        showToast("success", "Cup Labels Reprinted", `${labels.length} labels sent to the cup label printer.`);
+      }
+    } catch (error) {
+      showToast("error", "Saved Ticket Reprint Failed", error?.message || "Unable to reprint this saved ticket.");
+    } finally {
+      savedTicketPrintBusy.current = false;
+      setReprintingSavedTicket(null);
+    }
+  }
+
   async function reprintOrderSlipForReceipt(receipt) {
     if (!receipt?.receipt_number || reprintingOrderSlip) return;
     setReprintingOrderSlip(true);
@@ -11672,6 +11733,9 @@ export default function POSPage() {
         }}
         onVoid={(t) => voidTicket(t.id)}
         onVoidItem={voidSavedTicketItem}
+        onReprintOrderSlip={ticket => reprintSavedTicket(ticket, "slip")}
+        onReprintCupLabels={ticket => reprintSavedTicket(ticket, "labels")}
+        reprintingSavedTicket={reprintingSavedTicket}
       />
       <WebOrdersModal
         open={webOrdersOpen}
