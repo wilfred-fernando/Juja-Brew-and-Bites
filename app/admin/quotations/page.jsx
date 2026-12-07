@@ -141,7 +141,11 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
           <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Amount</th></tr></thead>
           <tbody>{lines.map((line) => (
             <tr key={line.id}>
-              <th scope="row">{line.name}{line.options.length > 0 && <small>{details(line.options)}</small>}</th>
+              <th scope="row">
+                {line.name}
+                {line.options.length > 0 && <small>{details(line.options)}</small>}
+                {line.note?.trim() && <small className="whitespace-pre-wrap">{line.note.trim()}</small>}
+              </th>
               <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>{peso(line.unit * line.quantity)}</td>
             </tr>
           ))}</tbody>
@@ -414,13 +418,21 @@ export default function QuotationsPage() {
           {lines.length > 0 && <section className={panel} aria-labelledby="quote-lines">
             <h2 id="quote-lines" className="text-base font-bold">Quoted items</h2>
             <ul className="divide-y divide-slate-200">
-              {lines.map((line) => <li key={line.id} className="flex items-center gap-3 py-2 text-sm">
+              {lines.map((line) => <li key={line.id} className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-center gap-3 py-2 text-sm">
                 <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{line.name}</p>{line.options.length > 0 && <p className="text-slate-600">{details(line.options)}</p>}<p>{peso(line.unit)} each</p></div>
                 <input aria-label={`Quantity for ${line.name}`} className={`${field} max-w-20`} type="number" min="1" max="9999" value={line.quantity} onChange={(event) => {
                   const quantity = event.target.value;
                   setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantity } : entry));
                 }} />
                 <button type="button" className="rounded-lg p-2 text-red-700 hover:bg-red-50" aria-label={`Remove ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}><Trash2 size={16} /></button>
+                <label className="col-span-full text-sm font-medium">
+                  Item note (optional)
+                  <textarea className={field} aria-label={`Note for ${line.name}`} rows={2} maxLength={300}
+                    value={line.note || ""} onChange={(event) => {
+                      const note = event.target.value;
+                      setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, note } : entry));
+                    }} />
+                </label>
               </li>)}
             </ul>
           </section>}
