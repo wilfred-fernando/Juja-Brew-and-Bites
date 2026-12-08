@@ -90,7 +90,12 @@ function ItemEditor({ item, catalog, storeId, onAdd }) {
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (!valid) return;
-      onAdd({ id: crypto.randomUUID(), menuItemId: item.id, name: item.name, options: selected.map((option) => option.name), unit, quantity });
+      const selectedOptions = groups.flatMap((group) => (selection[group.index] || []).map((index) => ({
+        name: group.options[index].name,
+        groupName: group.name,
+        groupId: group.id ?? group.index,
+      })));
+      onAdd({ id: crypto.randomUUID(), menuItemId: item.id, name: item.name, options: selected.map((option) => option.name), selectedOptions, unit, quantity });
     }}>
       {groups.map((group) => {
         const chosen = selection[group.index] || [];

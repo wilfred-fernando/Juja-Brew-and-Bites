@@ -1,7 +1,7 @@
 "use client";
 
 import BookingVenueSelect from "@/components/BookingVenueSelect";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 const supabase = getSupabaseClient();
@@ -72,6 +72,38 @@ function bookingDateTime(value) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+function AdvanceOrderItems({ items }) {
+  return (
+    <details className="mt-3 rounded-lg border border-slate-200 px-3 py-2">
+      <summary className="cursor-pointer text-sm font-semibold text-indigo-800">View order</summary>
+      {items.length ? (
+        <ul className="mt-2 divide-y divide-slate-100">
+          {items.map((item, index) => {
+            const groups = new Map();
+            for (const option of Array.isArray(item.selectedOptions) ? item.selectedOptions : []) {
+              if (!option?.name) continue;
+              const name = option.groupName || "Options";
+              const key = option.groupId ?? name;
+              if (!groups.has(key)) groups.set(key, { name, options: [] });
+              groups.get(key).options.push(option.name);
+            }
+            const legacyOptions = Array.isArray(item.options) ? item.options.filter((option) => typeof option === "string") : [];
+            const fallback = legacyOptions.join(", ") || item.variantDetails;
+            return (
+              <li key={index} className="space-y-1 py-2 text-xs text-slate-700">
+                <p className="text-sm font-semibold">{item.quantity ?? 1}× {item.name || item.product_name || "Item"}</p>
+                {[...groups].map(([key, group]) => <p key={key}><strong>{group.name}</strong> · {group.options.join(", ")}</p>)}
+                {!groups.size && fallback && <p><strong>Options</strong> · {fallback}</p>}
+                {(item.note || item.instructions) && <p className="whitespace-pre-wrap">{item.note || item.instructions}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="mt-2 text-xs text-slate-500">No items recorded.</p>}
+    </details>
+  );
 }
 
 function outdoorTimeLabel(booking, dayISO) {
@@ -175,6 +207,10 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
     [bookingsByDate, monthKey, advance]
   );
 
+  const now = Date.now();
+  const upcomingOrders = advance ? stats.bookings.filter((order) => !(Date.parse(order.start_at) < now)) : [];
+  const pastOrders = advance ? stats.bookings.filter((order) => Date.parse(order.start_at) < now).reverse() : [];
+
   async function updateStatus(booking, status) {
     if (status === "deleted" && !window.confirm(`Delete the outdoor booking for ${booking.customer_name}? This removes it from the list and calendar.`)) return;
     if (status === "cancelled" && !window.confirm(`Cancel the outdoor booking for ${booking.customer_name}?`)) return;
@@ -244,8 +280,10 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
         <div className="relative min-h-0 flex-1 overflow-auto bg-slate-50 p-3">
           {advance ? (
             <div className="space-y-2">
-              {stats.bookings.map((booking) => (
-                <div key={booking.id} className="rounded-xl border border-slate-200 bg-white p-3">
+              {[...upcomingOrders, ...pastOrders].map((booking, index) => (
+                <Fragment key={`${booking.source_type}:${booking.id}`}>
+                {index === upcomingOrders.length && <h4 className="pt-3 text-sm font-bold text-slate-700">Past orders</h4>}
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-800">{booking.customer_name || "Advance order"} · {booking.event_type}</p>
@@ -273,7 +311,9 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       )}
                     </div>
                   </div>
+                  <AdvanceOrderItems items={Array.isArray(booking.items) ? booking.items : []} />
                 </div>
+                </Fragment>
               ))}
               {!loading && !loadError && stats.total === 0 && <p className="p-3 text-sm text-slate-500">No advance orders this month.</p>}
             </div>
