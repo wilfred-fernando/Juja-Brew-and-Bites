@@ -4512,6 +4512,7 @@ export default function POSPage() {
   const [gcCashCollected, setGcCashCollected] = useState(0);
   const [manualBookingOpen, setManualBookingOpen] = useState(false);
   const [bookingCalendarOpen, setBookingCalendarOpen] = useState(false);
+  const [quotationCalendarOnly, setQuotationCalendarOnly] = useState(false);
   const [managementOpen, setManagementOpen] = useState(false);
   const [managementView, setManagementView] = useState("receipts");
   const [itemsManagementTab, setItemsManagementTab] = useState("items");
@@ -10768,6 +10769,7 @@ export default function POSPage() {
       <BookingCalendarModal
         storeId={storeId}
         open={bookingCalendarOpen}
+        quotationsOnly={quotationCalendarOnly}
         onClose={() => setBookingCalendarOpen(false)}
         onError={(message) => showToast("error", "Calendar Failed", message)}
         onAdvanceOrderTicket={handleAdvanceOrderTicket}
@@ -10861,11 +10863,19 @@ export default function POSPage() {
                     type="button"
                     onClick={() => {
                       setPosMenuOpen(false);
+                      setQuotationCalendarOnly(false);
                       setBookingCalendarOpen(true);
                     }}
                     className="h-10 rounded-xl border border-slate-200 bg-white text-xs font-semibold uppercase tracking-wider text-slate-600"
                   >
                     Calendar
+                  </button>
+                  <button type="button" onClick={() => {
+                    setPosMenuOpen(false);
+                    setQuotationCalendarOnly(true);
+                    setBookingCalendarOpen(true);
+                  }} className="h-10 rounded-xl border border-slate-200 bg-white text-xs font-semibold uppercase tracking-wider text-slate-600">
+                    Quotations
                   </button>
                   <button
                     type="button"
