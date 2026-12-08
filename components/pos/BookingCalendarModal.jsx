@@ -294,9 +294,6 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       <p className="text-xs text-slate-600">{bookingDateTime(booking.start_at)} · {booking.branch_name || "Branch"}</p>
                       {booking.reference_code && <p className="text-xs text-slate-500">{booking.reference_code}</p>}
                       {booking.total != null && <p className="text-xs text-slate-600">{Number(booking.total).toLocaleString("en-PH", { style: "currency", currency: "PHP" })}</p>}
-                      {Array.isArray(booking.items) && booking.items.length > 0 && (
-                        <p className="mt-1 text-xs text-slate-600">{booking.items.map((item) => `${item.quantity || 1}× ${item.name || item.product_name || "Item"}`).join(", ")}</p>
-                      )}
                       {booking.notes && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{booking.notes}</p>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
