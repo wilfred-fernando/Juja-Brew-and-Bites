@@ -1415,6 +1415,7 @@ export default function AdminBookingsDashboard() {
             <BookingCalendar
               key={outdoorCalendarAnchor?.key}
               venue={calendarVenue}
+              canCloseSlots={isSuperAdmin}
               onVenueChange={setCalendarVenue}
               initialMonthKey={outdoorCalendarAnchor?.month}
             />

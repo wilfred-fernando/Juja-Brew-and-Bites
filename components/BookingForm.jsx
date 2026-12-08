@@ -5,7 +5,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import { uploadProofFile } from "@/lib/storage/uploadProof";
 import { getLocalSnapshot, isLocalSnapshotFresh, setLocalSnapshot } from "@/lib/localData";
-import { visibleBookingHours } from "@/lib/bookings/slots.mjs";
+import { loadFunctionRoomClosures, visibleBookingHours } from "@/lib/bookings/slots.mjs";
 import { packageExtensionPolicyText } from "@/lib/bookings/extensionPolicy";
 import { DECEMBER_BOOKING_POLICY, isDecemberBooking, rescheduleMinimumDays, canRescheduleBooking } from "@/lib/bookings/decemberPolicy.mjs";
 
@@ -413,13 +413,18 @@ export function BookingAvailabilityOnly({
       const queryStart = new Date(dayStart.getTime() - BUFFER_HOURS * 3600000).toISOString();
       const queryEnd = new Date(dayEnd.getTime() + BUFFER_HOURS * 3600000).toISOString();
 
-      const { data, error } = await supabase
+      const [reservations, closures] = await Promise.all([
+        supabase
         .from("function_room_bookings")
         .select("id, start_at, end_at, status, created_at, payment_status, payment_proof_url")
         .in("status", ["pending", "confirmed", "cancellation_requested"])
         .lt("start_at", queryEnd)
         .gt("end_at", queryStart)
-        .order("start_at", { ascending: true });
+        .order("start_at", { ascending: true }),
+        loadFunctionRoomClosures(supabase, queryStart, queryEnd),
+      ]);
+      const error = reservations.error || closures.error;
+      const data = [...(reservations.data || []), ...(closures.data || []).map(row => ({ ...row, status: "closed" }))];
 
       if (error) {
         setNotice(error.message);
@@ -525,6 +530,9 @@ export function BookingAvailabilityOnly({
 }
 
 function classifySlot({ slotStart, slotEnd, operatingEnd, minAllowed, bookings }) {
+  if (bookings.some(booking => booking.status === "closed" && slotStart < new Date(booking.end_at) && slotEnd > new Date(booking.start_at))) {
+    return { available: false, reason: "closed-hours" };
+  }
   if (slotEnd > operatingEnd) return { available: false, reason: "closed-hours" };
 
   const now = new Date();
@@ -639,13 +647,18 @@ export default function BookingForm({ user, member }) {
       const queryStart = new Date(dayStart.getTime() - BUFFER_HOURS * 3600000).toISOString();
       const queryEnd = new Date(dayEnd.getTime() + BUFFER_HOURS * 3600000).toISOString();
 
-      const { data, error } = await supabase
+      const [reservations, closures] = await Promise.all([
+        supabase
         .from("function_room_bookings")
         .select("id, start_at, end_at, status, created_at, payment_status, payment_proof_url")
         .in("status", ["pending", "confirmed", "cancellation_requested"])
         .lt("start_at", queryEnd)
         .gt("end_at", queryStart)
-        .order("start_at", { ascending: true });
+        .order("start_at", { ascending: true }),
+        loadFunctionRoomClosures(supabase, queryStart, queryEnd),
+      ]);
+      const error = reservations.error || closures.error;
+      const data = [...(reservations.data || []), ...(closures.data || []).map(row => ({ ...row, status: "closed" }))];
 
       if (error) {
         setNotice(error.message);
@@ -779,13 +792,18 @@ export default function BookingForm({ user, member }) {
       const queryStart = new Date(dayStart.getTime() - BUFFER_HOURS * 3600000).toISOString();
       const queryEnd = new Date(dayEnd.getTime() + BUFFER_HOURS * 3600000).toISOString();
 
-      const { data, error } = await supabase
+      const [reservations, closures] = await Promise.all([
+        supabase
         .from("function_room_bookings")
         .select("id, start_at, end_at, status, created_at, payment_status, payment_proof_url")
         .in("status", ["pending", "confirmed", "cancellation_requested"])
         .lt("start_at", queryEnd)
         .gt("end_at", queryStart)
-        .order("start_at", { ascending: true });
+        .order("start_at", { ascending: true }),
+        loadFunctionRoomClosures(supabase, queryStart, queryEnd),
+      ]);
+      const error = reservations.error || closures.error;
+      const data = [...(reservations.data || []), ...(closures.data || []).map(row => ({ ...row, status: "closed" }))];
 
       if (error) {
         setNotice(error.message);

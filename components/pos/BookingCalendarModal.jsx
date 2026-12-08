@@ -127,7 +127,7 @@ export default function BookingCalendarModal({ open, onClose, onError, storeId, 
   );
 }
 
-export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor, storeId, onAdvanceOrderTicket, quotationsOnly = false }) {
+export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoorList = false, initialMonthKey, onEditOutdoor, storeId, onAdvanceOrderTicket, quotationsOnly = false, canCloseSlots = false }) {
   const outdoor = venue === "outdoor_event";
   const advance = venue === "advance_order";
   const [updateCount, setUpdateCount] = useState(0);
@@ -145,13 +145,18 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
     setLoading(true);
     setBookings([]);
     setLoadError("");
-    supabase
-      .rpc(outdoor ? "list_outdoor_event_calendar" : advance ? "list_pos_advance_order_calendar" : "list_pos_booking_calendar", {
+    Promise.all([
+      supabase.rpc(outdoor ? "list_outdoor_event_calendar" : advance ? "list_pos_advance_order_calendar" : "list_pos_booking_calendar", {
         ...(advance ? { p_store_id: storeId == null ? null : String(storeId) } : {}),
         p_start_date: grid.startISO,
         p_end_date: grid.endISO,
-      })
-      .then(({ data, error }) => {
+      }),
+      outdoor || advance ? {} : supabase.from("function_room_slot_closures")
+        .select("id, business_date, start_at, end_at")
+        .gte("business_date", grid.startISO).lt("business_date", grid.endISO),
+    ])
+      .then(([reservations, closures]) => {
+        const error = reservations.error || closures.error;
         if (!active) return;
         if (error) {
           setLoadError(error.message || "Unable to load bookings.");
@@ -159,7 +164,7 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
           setBookings([]);
           return;
         }
-        const rows = Array.isArray(data) ? data : [];
+        const rows = [...(reservations.data || []), ...(closures.data || []).map(row => ({ ...row, status: "closed" }))];
         setBookings(quotationsOnly ? rows.filter((row) => row.source_type === "quotation") : rows);
       })
       .finally(() => active && setLoading(false));
@@ -167,6 +172,21 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
       active = false;
     };
   }, [grid.startISO, grid.endISO, outdoor, advance, storeId, updateCount, quotationsOnly]);
+
+  async function setSlotClosed(startAt, reopenId = null) {
+    setUpdating(true);
+    setActionError("");
+    try {
+      const { error } = await supabase.rpc("set_function_room_slot_closed", { p_start_at: startAt, p_reopen_id: reopenId });
+      if (error) throw error;
+      if (startAt) setMonthKey(`${startAt.slice(0, 7)}-01`);
+      setUpdateCount(count => count + 1);
+    } catch (error) {
+      setActionError(error.message || "Unable to update the slot.");
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   const bookingsByDate = useMemo(() => {
     const grouped = new Map();
@@ -197,7 +217,7 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
       const monthBookings = Array.from(uniqueBookings.values());
       return {
         bookings: monthBookings,
-        total: monthBookings.length,
+        total: monthBookings.filter(booking => booking.status !== "closed").length,
         confirmed: advance
           ? monthBookings.filter((booking) => booking.source_type === "advance_order").length
           : monthBookings.filter((booking) => booking.status === "confirmed").length,
@@ -275,6 +295,17 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
           </div>
         </div>
 
+        {canCloseSlots && !outdoor && !advance && (
+          <form className="flex flex-wrap items-end gap-2 border-t border-slate-200 px-4 py-3" onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            setSlotClosed(`${fields.get("date")}T${fields.get("time")}:00+08:00`);
+          }}>
+            <label className="grid gap-1 text-xs">Date<input required type="date" name="date" className="rounded border border-slate-300 p-2" /></label>
+            <label className="grid gap-1 text-xs">Start time (Philippine time)<input required type="time" name="time" className="rounded border border-slate-300 p-2" /></label>
+            <button type="submit" disabled={updating} className="rounded border border-slate-300 px-3 py-2 text-xs font-semibold">Close 3-hour slot</button>
+          </form>
+        )}
         {(loadError || actionError) && (
           <p role="alert" className="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800">
             {loadError || actionError}
@@ -362,7 +393,13 @@ export function BookingCalendar({ venue, onVenueChange, onClose, onError, outdoo
                       <div className={`mb-2 text-xs font-bold ${currentMonth ? "text-slate-700" : "text-slate-300"}`}>{day.getUTCDate()}</div>
                       <div className="space-y-1.5">
                         {rows.map((booking) => (
-                          <div key={booking.id} className={`rounded-lg border p-2 ${booking.status === "confirmed" ? "border-emerald-200 bg-emerald-50" : "border-sky-200 bg-sky-50"}`}>
+                          booking.status === "closed" ? (
+                            <div key={booking.id} className="rounded-lg border border-slate-300 bg-slate-100 p-2 text-[10px] text-slate-700">
+                              <p className="font-bold">CLOSED</p>
+                              <p>{timeLabel(booking.start_at)}–{timeLabel(booking.end_at)}</p>
+                              {canCloseSlots && <button type="button" disabled={updating} className="mt-1 underline" onClick={() => setSlotClosed(null, booking.id)}>Reopen slot</button>}
+                            </div>
+                          ) : <div key={booking.id} className={`rounded-lg border p-2 ${booking.status === "confirmed" ? "border-emerald-200 bg-emerald-50" : "border-sky-200 bg-sky-50"}`}>
                             <div className="flex items-start justify-between gap-1">
                               <p className="truncate text-[10px] font-bold text-slate-800">{booking.customer_name || "Unnamed customer"}</p>
                               <span className={`shrink-0 rounded px-1 py-0.5 text-[7px] font-bold uppercase ${booking.status === "confirmed" ? "bg-emerald-200 text-emerald-800" : "bg-sky-200 text-sky-800"}`}>{booking.status}</span>
