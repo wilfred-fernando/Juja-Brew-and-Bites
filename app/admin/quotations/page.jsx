@@ -16,6 +16,8 @@ const savedPageSize = 20;
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const peso = (cents) => money.format(cents / 100);
 const cents = (value) => Math.round((Number(value) || 0) * 100);
+const lineGross = (line) => line.unit * Number(line.quantity);
+const lineDiscount = (line) => Math.max(0, Math.min(lineGross(line), line.discount_cents || 0));
 const key = (name) => String(name || "").trim().toLowerCase();
 const details = (names) => names.join(" · ");
 const dateFormat = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
@@ -135,7 +137,7 @@ function formatOrderTime(value) {
   return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"} PHT`;
 }
 
-function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, total }) {
+function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, total }) {
   const displayTime = formatOrderTime(orderTime);
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
@@ -159,11 +161,19 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
                 {line.options.length > 0 && <small>{details(line.options)}</small>}
                 {line.note?.trim() && <small className="whitespace-pre-wrap">{line.note.trim()}</small>}
               </th>
-              <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>{peso(line.unit * line.quantity)}</td>
+              <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>
+                {peso(lineGross(line) - lineDiscount(line))}
+                {lineDiscount(line) > 0 && <small>−{peso(lineDiscount(line))} discount</small>}
+              </td>
             </tr>
           ))}</tbody>
         </table>
       ) : <p>Add items to see them here.</p>}
+      {(itemDiscounts > 0 || orderDiscount > 0) && <>
+        <p className={styles.total}><span>Subtotal</span><span>{peso(subtotal)}</span></p>
+        {itemDiscounts > 0 && <p className={styles.total}><span>Item discounts</span><span>−{peso(itemDiscounts)}</span></p>}
+        {orderDiscount > 0 && <p className={styles.total}><span>Order discount</span><span>−{peso(orderDiscount)}</span></p>}
+      </>}
       <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
       {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
       <footer>
@@ -200,6 +210,7 @@ export default function QuotationsPage() {
   const [category, setCategory] = useState("");
   const [itemId, setItemId] = useState("");
   const [lines, setLines] = useState([]);
+  const [discountCents, setDiscountCents] = useState(0);
   const [savedQuote, setSavedQuote] = useState(null);
   const [savedBranchName, setSavedBranchName] = useState("");
   const [savedList, setSavedList] = useState(null);
@@ -253,19 +264,25 @@ export default function QuotationsPage() {
     (!category || item.category === category)
     && key(`${item.name} ${item.category || ""}`).includes(key(search)));
   const item = matching.find((entry) => String(entry.id) === itemId);
-  const total = lines.reduce((sum, line) => sum + line.unit * Number(line.quantity), 0);
+  const subtotal = lines.reduce((sum, line) => sum + lineGross(line), 0);
+  const itemDiscounts = lines.reduce((sum, line) => sum + lineDiscount(line), 0);
+  const afterItemDiscounts = subtotal - itemDiscounts;
+  const orderDiscount = Math.max(0, Math.min(afterItemDiscounts, discountCents));
+  const total = afterItemDiscounts - orderDiscount;
+  const validDiscounts = discountCents === orderDiscount
+    && lines.every((line) => (line.discount_cents || 0) === lineDiscount(line));
   const branchName = savedBranchName || branch?.name || "";
   const validLines = lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999);
   const hasMenuItems = lines.some((line) => !line.custom);
-  const canSave = Boolean(customer.trim() && validLines && (!orderDate || formatDate(orderDate)));
+  const canSave = Boolean(customer.trim() && validLines && validDiscounts && (!orderDate || formatDate(orderDate)));
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
-  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, total };
+  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, total };
   const draft = { customer: customer.trim(), store_id: storeId || null, branch_name: branchName || null,
-    order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines };
+    order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines, discount_cents: discountCents };
   const signature = JSON.stringify(draft);
   const dirty = savedQuote
     ? signature !== savedQuote.signature
-    : Boolean(customer.trim() || storeId || orderDate || orderTime || notes || lines.length || fulfillment !== "Pickup");
+    : Boolean(customer.trim() || storeId || orderDate || orderTime || notes || lines.length || discountCents || fulfillment !== "Pickup");
 
   function showQuote(row) {
     const time = row?.order_time?.slice(0, 5) || "";
@@ -278,13 +295,14 @@ export default function QuotationsPage() {
     setPaymentStatus(row?.payment_status === "paid" ? "paid" : "pending");
     setNotes(row?.notes || "");
     setLines(row?.lines || []);
+    setDiscountCents(Number(row?.discount_cents || 0));
     setSearch("");
     setCategory("");
     setItemId("");
     setSavedQuote(row ? { id: row.id, updatedAt: row.updated_at, signature: JSON.stringify({
       customer: row.customer, store_id: row.store_id, branch_name: row.branch_name,
       order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment,
-      payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines,
+      payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines, discount_cents: Number(row.discount_cents || 0),
     }) } : null);
   }
 
@@ -439,6 +457,14 @@ export default function QuotationsPage() {
                 }} />
                 <button type="button" className="rounded-lg p-2 text-red-700 hover:bg-red-50" aria-label={`Remove ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}><Trash2 size={16} /></button>
                 <label className="col-span-full text-sm font-medium">
+                  Item discount (₱, entire line)
+                  <input className={field} aria-label={`Discount for ${line.name}`} type="number" min="0" max={Math.max(0, lineGross(line)) / 100}
+                    step="0.01" value={(line.discount_cents || 0) / 100} onChange={(event) => {
+                      const discount_cents = cents(event.target.value);
+                      setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, discount_cents } : entry));
+                    }} />
+                </label>
+                <label className="col-span-full text-sm font-medium">
                   Item note (optional)
                   <textarea className={field} aria-label={`Note for ${line.name}`} rows={2} maxLength={300}
                     value={line.note || ""} onChange={(event) => {
@@ -448,6 +474,14 @@ export default function QuotationsPage() {
                 </label>
               </li>)}
             </ul>
+          </section>}
+          {(lines.length > 0 || discountCents !== 0) && <section className={panel}>
+            <label className="block text-sm font-medium">
+              Order discount (₱, after item discounts)
+              <input className={field} type="number" min="0" max={Math.max(0, afterItemDiscounts) / 100} step="0.01"
+                value={discountCents / 100} onChange={(event) => setDiscountCents(cents(event.target.value))} />
+            </label>
+            {!validDiscounts && <p role="alert" className="text-sm text-red-700">Enter nonnegative discounts that do not exceed the corresponding amount.</p>}
           </section>}
         </div>
         <div className="min-w-0 space-y-2">
