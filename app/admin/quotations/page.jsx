@@ -128,7 +128,15 @@ function ItemEditor({ item, catalog, storeId, onAdd }) {
   );
 }
 
+function formatOrderTime(value) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(value || "");
+  if (!match) return "";
+  const hour = Number(match[1]);
+  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"} PHT`;
+}
+
 function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, total }) {
+  const displayTime = formatOrderTime(orderTime);
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
       <header>
@@ -138,7 +146,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
       <dl>
         <div><dt>Prepared for</dt><dd>{customer.trim() || "—"}</dd></div>
         <div><dt>Branch</dt><dd>{branch || "—"}</dd></div>
-        <div><dt>Order date</dt><dd>{formatDate(orderDate) || "—"}{orderTime && ` · ${orderTime} PHT`}</dd></div>
+        <div><dt>Order date</dt><dd>{formatDate(orderDate) || "—"}{displayTime && ` · ${displayTime}`}</dd></div>
         <div><dt>Fulfillment</dt><dd>{fulfillment}</dd></div>
       </dl>
       {lines.length ? (
