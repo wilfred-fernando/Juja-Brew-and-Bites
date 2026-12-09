@@ -17,7 +17,33 @@ const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP
 const peso = (cents) => money.format(cents / 100);
 const cents = (value) => Math.round((Number(value) || 0) * 100);
 const lineGross = (line) => line.unit * Number(line.quantity);
-const lineDiscount = (line) => Math.max(0, Math.min(lineGross(line), line.discount_cents || 0));
+const discountValue = (base, amount, rate) => rate == null ? amount || 0 : Math.round(base * rate / 10000);
+const lineDiscount = (line) => Math.max(0, Math.min(lineGross(line), discountValue(lineGross(line), line.discount_cents, line.discount_bps)));
+const validDiscountRate = (rate) => rate == null || (rate >= 0 && rate <= 10000);
+
+function DiscountField({ label, amount, rate, maximum, onChange }) {
+  const percentage = rate != null;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="text-sm font-medium">{label} type
+        <select className={field} value={percentage ? "percentage" : "manual"}
+          onChange={(event) => onChange(0, event.target.value === "percentage" ? 0 : null)}>
+          <option value="manual">Manual (₱)</option>
+          <option value="percentage">Percentage (%)</option>
+        </select>
+      </label>
+      <label className="text-sm font-medium">{label} ({percentage ? "%" : "₱"})
+        <input className={field} type="number" min="0" max={percentage ? 100 : Math.max(0, maximum) / 100}
+          step="0.01" value={(percentage ? rate : amount || 0) / 100}
+          onChange={(event) => {
+            const value = cents(event.target.value);
+            if (percentage) onChange(0, value);
+            else onChange(value, null);
+          }} />
+      </label>
+    </div>
+  );
+}
 const key = (name) => String(name || "").trim().toLowerCase();
 const details = (names) => names.join(" · ");
 const dateFormat = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "UTC" });
@@ -137,7 +163,7 @@ function formatOrderTime(value) {
   return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"} PHT`;
 }
 
-function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, total }) {
+function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total }) {
   const displayTime = formatOrderTime(orderTime);
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
@@ -163,7 +189,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
               </th>
               <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>
                 {peso(lineGross(line) - lineDiscount(line))}
-                {lineDiscount(line) > 0 && <small>−{peso(lineDiscount(line))} discount</small>}
+                {lineDiscount(line) > 0 && <small>−{peso(lineDiscount(line))} discount{line.discount_bps != null && ` (${line.discount_bps / 100}%)`}</small>}
               </td>
             </tr>
           ))}</tbody>
@@ -172,7 +198,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
       {(itemDiscounts > 0 || orderDiscount > 0) && <>
         <p className={styles.total}><span>Subtotal</span><span>{peso(subtotal)}</span></p>
         {itemDiscounts > 0 && <p className={styles.total}><span>Item discounts</span><span>−{peso(itemDiscounts)}</span></p>}
-        {orderDiscount > 0 && <p className={styles.total}><span>Order discount</span><span>−{peso(orderDiscount)}</span></p>}
+        {orderDiscount > 0 && <p className={styles.total}><span>Order discount{discountBps != null && ` (${discountBps / 100}%)`}</span><span>−{peso(orderDiscount)}</span></p>}
       </>}
       <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
       {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
@@ -211,6 +237,7 @@ export default function QuotationsPage() {
   const [itemId, setItemId] = useState("");
   const [lines, setLines] = useState([]);
   const [discountCents, setDiscountCents] = useState(0);
+  const [discountBps, setDiscountBps] = useState(null);
   const [savedQuote, setSavedQuote] = useState(null);
   const [savedBranchName, setSavedBranchName] = useState("");
   const [savedList, setSavedList] = useState(null);
@@ -267,22 +294,25 @@ export default function QuotationsPage() {
   const subtotal = lines.reduce((sum, line) => sum + lineGross(line), 0);
   const itemDiscounts = lines.reduce((sum, line) => sum + lineDiscount(line), 0);
   const afterItemDiscounts = subtotal - itemDiscounts;
-  const orderDiscount = Math.max(0, Math.min(afterItemDiscounts, discountCents));
+  const requestedOrderDiscount = discountValue(afterItemDiscounts, discountCents, discountBps);
+  const orderDiscount = Math.max(0, Math.min(afterItemDiscounts, requestedOrderDiscount));
   const total = afterItemDiscounts - orderDiscount;
-  const validDiscounts = discountCents === orderDiscount
-    && lines.every((line) => (line.discount_cents || 0) === lineDiscount(line));
+  const validDiscounts = validDiscountRate(discountBps) && requestedOrderDiscount === orderDiscount
+    && lines.every((line) => validDiscountRate(line.discount_bps)
+      && discountValue(lineGross(line), line.discount_cents, line.discount_bps) === lineDiscount(line));
   const branchName = savedBranchName || branch?.name || "";
   const validLines = lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999);
   const hasMenuItems = lines.some((line) => !line.custom);
   const canSave = Boolean(customer.trim() && validLines && validDiscounts && (!orderDate || formatDate(orderDate)));
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
-  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, total };
+  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total };
   const draft = { customer: customer.trim(), store_id: storeId || null, branch_name: branchName || null,
-    order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines, discount_cents: discountCents };
+    order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines,
+    discount_cents: discountCents, discount_bps: discountBps };
   const signature = JSON.stringify(draft);
   const dirty = savedQuote
     ? signature !== savedQuote.signature
-    : Boolean(customer.trim() || storeId || orderDate || orderTime || notes || lines.length || discountCents || fulfillment !== "Pickup");
+    : Boolean(customer.trim() || storeId || orderDate || orderTime || notes || lines.length || discountCents || discountBps != null || fulfillment !== "Pickup");
 
   function showQuote(row) {
     const time = row?.order_time?.slice(0, 5) || "";
@@ -296,13 +326,15 @@ export default function QuotationsPage() {
     setNotes(row?.notes || "");
     setLines(row?.lines || []);
     setDiscountCents(Number(row?.discount_cents || 0));
+    setDiscountBps(row?.discount_bps ?? null);
     setSearch("");
     setCategory("");
     setItemId("");
     setSavedQuote(row ? { id: row.id, updatedAt: row.updated_at, signature: JSON.stringify({
       customer: row.customer, store_id: row.store_id, branch_name: row.branch_name,
       order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment,
-      payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines, discount_cents: Number(row.discount_cents || 0),
+      payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines,
+      discount_cents: Number(row.discount_cents || 0), discount_bps: row.discount_bps ?? null,
     }) } : null);
   }
 
@@ -456,14 +488,11 @@ export default function QuotationsPage() {
                   setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantity } : entry));
                 }} />
                 <button type="button" className="rounded-lg p-2 text-red-700 hover:bg-red-50" aria-label={`Remove ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}><Trash2 size={16} /></button>
-                <label className="col-span-full text-sm font-medium">
-                  Item discount (₱, entire line)
-                  <input className={field} aria-label={`Discount for ${line.name}`} type="number" min="0" max={Math.max(0, lineGross(line)) / 100}
-                    step="0.01" value={(line.discount_cents || 0) / 100} onChange={(event) => {
-                      const discount_cents = cents(event.target.value);
-                      setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, discount_cents } : entry));
-                    }} />
-                </label>
+                <div className="col-span-full">
+                  <DiscountField label="Item discount" amount={line.discount_cents} rate={line.discount_bps} maximum={lineGross(line)}
+                    onChange={(discount_cents, discount_bps) => setLines((current) => current.map((entry) =>
+                      entry.id === line.id ? { ...entry, discount_cents, discount_bps } : entry))} />
+                </div>
                 <label className="col-span-full text-sm font-medium">
                   Item note (optional)
                   <textarea className={field} aria-label={`Note for ${line.name}`} rows={2} maxLength={300}
@@ -475,13 +504,11 @@ export default function QuotationsPage() {
               </li>)}
             </ul>
           </section>}
-          {(lines.length > 0 || discountCents !== 0) && <section className={panel}>
-            <label className="block text-sm font-medium">
-              Order discount (₱, after item discounts)
-              <input className={field} type="number" min="0" max={Math.max(0, afterItemDiscounts) / 100} step="0.01"
-                value={discountCents / 100} onChange={(event) => setDiscountCents(cents(event.target.value))} />
-            </label>
-            {!validDiscounts && <p role="alert" className="text-sm text-red-700">Enter nonnegative discounts that do not exceed the corresponding amount.</p>}
+          {(lines.length > 0 || discountCents !== 0 || discountBps != null) && <section className={panel}>
+            <DiscountField label="Order discount" amount={discountCents} rate={discountBps} maximum={afterItemDiscounts}
+              onChange={(amount, rate) => { setDiscountCents(amount); setDiscountBps(rate); }} />
+            <p className="text-xs text-slate-600">Applies after item discounts.</p>
+            {!validDiscounts && <p role="alert" className="text-sm text-red-700">Use a percentage from 0 to 100 or a peso amount within the corresponding total.</p>}
           </section>}
         </div>
         <div className="min-w-0 space-y-2">
