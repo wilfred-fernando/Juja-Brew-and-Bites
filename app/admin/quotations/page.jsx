@@ -163,7 +163,7 @@ function formatOrderTime(value) {
   return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"} PHT`;
 }
 
-function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total }) {
+function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAddress, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total }) {
   const displayTime = formatOrderTime(orderTime);
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
@@ -176,6 +176,9 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, lines, not
         <div><dt>Branch</dt><dd>{branch || "—"}</dd></div>
         <div><dt>Order date</dt><dd>{formatDate(orderDate) || "—"}{displayTime && ` · ${displayTime}`}</dd></div>
         <div><dt>Fulfillment</dt><dd>{fulfillment}</dd></div>
+        {fulfillment === "Delivery" && deliveryAddress && (
+          <div className="col-span-full"><dt>Delivery address</dt><dd className="whitespace-pre-wrap">{deliveryAddress}</dd></div>
+        )}
       </dl>
       {lines.length ? (
         <table>
@@ -230,6 +233,7 @@ export default function QuotationsPage() {
   const [orderDate, setOrderDate] = useState("");
   const [orderTime, setOrderTime] = useState("");
   const [fulfillment, setFulfillment] = useState("Pickup");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("pending");
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
@@ -305,10 +309,11 @@ export default function QuotationsPage() {
   const hasMenuItems = lines.some((line) => !line.custom);
   const canSave = Boolean(customer.trim() && validLines && validDiscounts && (!orderDate || formatDate(orderDate)));
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
-  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total };
+  const address = fulfillment === "Delivery" ? deliveryAddress.trim() : "";
+  const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, deliveryAddress: address, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total };
   const draft = { customer: customer.trim(), store_id: storeId || null, branch_name: branchName || null,
     order_date: orderDate || null, order_time: orderTime || null, fulfillment, payment_status: paymentStatus, notes, lines,
-    discount_cents: discountCents, discount_bps: discountBps };
+    discount_cents: discountCents, discount_bps: discountBps, delivery_address: address || null };
   const signature = JSON.stringify(draft);
   const dirty = savedQuote
     ? signature !== savedQuote.signature
@@ -322,6 +327,7 @@ export default function QuotationsPage() {
     setOrderDate(row?.order_date || "");
     setOrderTime(time);
     setFulfillment(row?.fulfillment || "Pickup");
+    setDeliveryAddress(row?.delivery_address || "");
     setPaymentStatus(row?.payment_status === "paid" ? "paid" : "pending");
     setNotes(row?.notes || "");
     setLines(row?.lines || []);
@@ -335,6 +341,7 @@ export default function QuotationsPage() {
       order_date: row.order_date, order_time: time || null, fulfillment: row.fulfillment,
       payment_status: row.payment_status === "paid" ? "paid" : "pending", notes: row.notes, lines: row.lines,
       discount_cents: Number(row.discount_cents || 0), discount_bps: row.discount_bps ?? null,
+      delivery_address: row.fulfillment === "Delivery" ? row.delivery_address?.trim() || null : null,
     }) } : null);
   }
 
@@ -445,6 +452,11 @@ export default function QuotationsPage() {
               <label className="text-sm font-medium">Fulfillment<select className={field} value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
                 <option>Pickup</option><option>Delivery</option><option>Dine-in</option><option>Function room</option>
               </select></label>
+              {fulfillment === "Delivery" && <label className="text-sm font-medium sm:col-span-2">
+                Delivery address
+                <textarea className={field} rows={2} maxLength={500} autoComplete="street-address"
+                  value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)} />
+              </label>}
               <label className="text-sm font-medium">Payment status<select className={field} value={paymentStatus} onChange={(event) => setPaymentStatus(event.target.value)}>
                 <option value="pending">Pending</option><option value="paid">Paid</option>
               </select></label>
