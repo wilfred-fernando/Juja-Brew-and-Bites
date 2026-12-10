@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { reservationReceiptItems } from '../lib/bookings/receiptDisplay.mjs';
+const originals=[599,749,499,799,500,250];
+const adjusted=[422.62,528.44,352.06,563.73,352.77,176.38];
+const rows=originals.map((n,i)=>({quantity:1,gross_sales:adjusted[i],net_sales:adjusted[i],unit_price:n,source_metadata:{reservation_original_line_net:n,reservation_recognized_credit:n-adjusted[i]}}));
+const snapshot=JSON.stringify(rows);
+const display=reservationReceiptItems({},rows);
+assert.deepEqual(display.map(x=>x.unitPrice),originals);
+assert.equal(display.reduce((n,x)=>n+x.net_sales,0),3396);
+assert.deepEqual(reservationReceiptItems({},display),display);
+assert.equal(JSON.stringify(rows),snapshot);
+const discounted=reservationReceiptItems({},[{quantity:2,discount_amount:20,source_metadata:{reservation_original_line_net:180}}])[0];
+assert.equal(discounted.unitPrice,100);assert.equal(discounted.net_sales,180);assert.equal(discounted.discount_amount,20);
+const normal={quantity:1,unitPrice:100};assert.deepEqual(reservationReceiptItems({},[normal]),[normal]);
+assert.equal(reservationReceiptItems({source_metadata:{transaction_kind:'booking_reservation_fee'},customer_name:'Test'},[normal])[0].instructions,'Booking Test');
+console.log('PASS: original function-room prices total 3396, repeated display stays correct, genuine discounts and ordinary receipts preserved; inputs unchanged.');
