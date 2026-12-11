@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { Plus, Printer, Save, Trash2 } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { manilaDate } from "@/lib/businessDay";
 import { isOptionGroupVisibleOn } from "@/lib/menuVisibility";
 import styles from "./quotation.module.css";
 
@@ -13,6 +14,7 @@ const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const secondary = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const savedPageSize = 20;
+const savedGroups = { upcoming: "Today & upcoming", past: "Past orders", undated: "No order date" };
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const peso = (cents) => money.format(cents / 100);
 const cents = (value) => Math.round((Number(value) || 0) * 100);
@@ -246,6 +248,7 @@ export default function QuotationsPage() {
   const [savedBranchName, setSavedBranchName] = useState("");
   const [savedList, setSavedList] = useState(null);
   const [savedPage, setSavedPage] = useState(0);
+  const [savedGroup, setSavedGroup] = useState("upcoming");
   const [refreshSaved, setRefreshSaved] = useState(0);
   const [listError, setListError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,8 +279,13 @@ export default function QuotationsPage() {
   useEffect(() => {
     const controller = new AbortController();
     const start = savedPage * savedPageSize;
-    getSupabaseClient().from("advance_order_quotations")
-      .select("id, customer, branch_name, order_date")
+    const today = manilaDate();
+    let query = getSupabaseClient().from("advance_order_quotations")
+      .select("id, customer, branch_name, order_date");
+    if (savedGroup === "past") query = query.lt("order_date", today);
+    else if (savedGroup === "undated") query = query.is("order_date", null);
+    else query = query.gte("order_date", today);
+    query.order("order_date", { ascending: false })
       .order("updated_at", { ascending: false })
       .order("id", { ascending: false })
       .range(start, start + savedPageSize)
@@ -288,7 +296,7 @@ export default function QuotationsPage() {
         setListError(error ? "Could not load saved quotations." : "");
       });
     return () => controller.abort();
-  }, [savedPage, refreshSaved]);
+  }, [savedGroup, savedPage, refreshSaved]);
 
   const branch = catalog?.stores.find((store) => String(store.id) === storeId);
   const matching = (catalog?.items || []).filter((item) =>
@@ -420,6 +428,19 @@ export default function QuotationsPage() {
       {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
       <details className={panel}>
         <summary className="cursor-pointer font-bold">Saved quotations</summary>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter saved quotations">
+          {Object.entries(savedGroups).map(([group, label]) => (
+            <button key={group} type="button" aria-pressed={savedGroup === group}
+              className={savedGroup === group ? primary : secondary}
+              onClick={() => {
+                if (savedGroup === group) return;
+                setListError("");
+                setSavedList(null);
+                setSavedPage(0);
+                setSavedGroup(group);
+              }}>{label}</button>
+          ))}
+        </div>
         {listError ? <p role="alert" className="text-sm text-red-700">{listError} <button type="button" className="underline" onClick={() => setRefreshSaved((value) => value + 1)}>Retry</button></p>
           : !savedList ? <p role="status" className="text-sm text-slate-600">Loading quotations…</p>
           : savedList.length ? <ul className="divide-y divide-slate-200">
@@ -429,7 +450,7 @@ export default function QuotationsPage() {
                   <span className="text-slate-600">{details([row.branch_name, formatDate(row.order_date)].filter(Boolean))}</span>
                 </button>
               </li>)}
-            </ul> : <p className="text-sm text-slate-600">No saved quotations.</p>}
+            </ul> : <p className="text-sm text-slate-600">No saved quotations in this group.</p>}
         {(savedPage > 0 || savedList?.length > savedPageSize) && <div className="flex gap-2">
           <button type="button" className={secondary} disabled={savedPage === 0} onClick={() => { setSavedList(null); setSavedPage(savedPage - 1); }}>Previous</button>
           <button type="button" className={secondary} disabled={!(savedList?.length > savedPageSize)} onClick={() => { setSavedList(null); setSavedPage(savedPage + 1); }}>Next</button>
