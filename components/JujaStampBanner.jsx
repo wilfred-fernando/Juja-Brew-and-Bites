@@ -70,7 +70,7 @@ export default function JujaStampBanner({ userId, member, onViewVouchers, onLink
           <p className="mt-2 text-sm text-slate-600">Collect 5 Signature drinks stamps + 20 other drink stamps</p>
           <p className="mt-2 text-sm font-semibold text-rose-700">Promo period: {JUJA_STAMP_PERIOD} only</p>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">Tap JOIN NOW before purchasing. Earn one juja stamp per purchased drink after joining. Signature drinks fill signature slots only. Your free tumbler voucher is created automatically when all stamps are complete.</p>
-          <p className="mt-2 text-xs font-semibold text-rose-700">Drinks that earn JUJA stamps do not earn loyalty points.</p>
+          <p className="mt-2 text-xs font-semibold text-rose-700">Eligible drinks earn both JUJA stamps and loyalty points.</p>
           <p className="mt-1 text-xs text-slate-500">Free and redeemed items do not earn stamps. Refunded drinks have their stamps reversed.</p>
         </div>
         <figure className="m-0 flex shrink-0 flex-col items-center gap-2 self-center">
