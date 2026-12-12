@@ -30,7 +30,7 @@ const pickupDeliveryTerms = [
   "By confirming the order and making payment, the customer acknowledges and agrees to these Terms and Conditions.",
 ];
 const eventTerms = [
-  "Full payment is required to confirm and secure the event booking unless an alternative payment arrangement has been approved by JUJA Brew & Bites.",
+  "A 50% down payment is required to confirm and secure the event booking. The remaining 50% is due on the day of the event.",
   "All bookings are subject to the availability of the requested event date, time, menu selections, equipment, and service personnel.",
   "The quoted amount covers only the agreed menu, quantities, service duration, equipment, and package inclusions specified in the quotation.",
   "Additional guests, menu modifications, extended service hours, transportation, manpower, and other services outside the agreed package may incur additional charges.",
@@ -45,7 +45,7 @@ const eventTerms = [
   "Customers must disclose any food allergies or dietary restrictions before confirming the booking. While reasonable precautions are taken, the absence of allergens or cross-contact cannot be guaranteed.",
   "Proper handling, storage, and consumption of leftover food after turnover shall be the customer's responsibility.",
   "Any loss or damage to JUJA Brew & Bites equipment, utensils, or other property caused by the customer or their guests may be charged accordingly.",
-  "By confirming the booking and making payment, the customer acknowledges and agrees to the quotation, package inclusions, and these Terms and Conditions.",
+  "By confirming the booking and making the down payment, the customer acknowledges and agrees to the quotation, package inclusions, and these Terms and Conditions.",
 ];
 const dineInTerms = [
   "Full payment is required to confirm your advance order.",
