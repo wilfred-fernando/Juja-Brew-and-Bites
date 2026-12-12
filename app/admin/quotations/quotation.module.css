@@ -69,6 +69,7 @@
 @media print {
   :global(body):has(> .print) > :not(.print) { display: none !important; }
   .print { display: block; }
-  .print .quote { border: 0; padding: 0; }
+  .print .quote { border: 0; font-size: 12pt; padding: 0; }
+  .print .quote :is(dt, h2, small, footer, .total strong) { font-size: inherit; }
   .print :is(tr, header, dl, footer, .total) { break-inside: avoid; }
 }
