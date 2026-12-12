@@ -17,6 +17,50 @@ const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const secondary = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const savedPageSize = 20;
+const pickupDeliveryTerms = [
+  "Full payment is required to confirm and secure your advance order.",
+  "All orders, requested items, quantities, and preferred fulfillment dates and times are subject to availability and confirmation by JUJA Brew & Bites.",
+  "The quoted amount covers only the specified items and quantities. Additional orders, modifications, delivery fees, and other applicable charges shall be confirmed before proceeding.",
+  "Customers are responsible for verifying all order details, including contact information, delivery address, and preferred fulfillment schedule.",
+  "Requests for changes, cancellations, or rescheduling must be communicated as early as possible and are subject to approval. Orders already prepared or in preparation may no longer be eligible for cancellation or refund.",
+  "Delivery schedules may be affected by traffic, weather conditions, courier availability, and other circumstances beyond our reasonable control.",
+  "For pick-up orders, customers are expected to collect their orders at the agreed date, time, and branch.",
+  "Customers must disclose any food allergies or dietary restrictions before confirming their orders. While reasonable precautions are taken, an allergen-free environment cannot be guaranteed.",
+  "Proper food handling, storage, and timely consumption upon receipt are the customer's responsibility.",
+  "By confirming the order and making payment, the customer acknowledges and agrees to these Terms and Conditions.",
+];
+const eventTerms = [
+  "Full payment is required to confirm and secure the event booking unless an alternative payment arrangement has been approved by JUJA Brew & Bites.",
+  "All bookings are subject to the availability of the requested event date, time, menu selections, equipment, and service personnel.",
+  "The quoted amount covers only the agreed menu, quantities, service duration, equipment, and package inclusions specified in the quotation.",
+  "Additional guests, menu modifications, extended service hours, transportation, manpower, and other services outside the agreed package may incur additional charges.",
+  "Customers must provide accurate event details, including the venue address, guest count, event schedule, contact person, and venue requirements.",
+  "Changes to the confirmed booking, including menu selections, guest count, venue, and schedule, are subject to availability, approval, and applicable price adjustments.",
+  "Cancellation and rescheduling requests must be communicated in advance. Payments covering committed expenses, purchased ingredients, prepared items, manpower, and other non-recoverable costs may be non-refundable.",
+  "The customer shall ensure that the event venue provides adequate space, accessibility, electricity, water supply, and other facilities necessary for the agreed service, where applicable.",
+  "Venue entrance fees, parking fees, permits, and other venue-related charges shall be shouldered by the customer unless otherwise specified in the quotation.",
+  "Service duration shall follow the agreed schedule. Extensions are subject to availability and additional charges.",
+  "For outdoor events, the customer must provide suitable shelter and a safe working area to protect food, equipment, and service personnel from adverse weather conditions.",
+  "JUJA Brew & Bites shall not be held responsible for delays or service interruptions caused by circumstances beyond its reasonable control, including severe weather, venue restrictions, power interruptions, and force majeure events.",
+  "Customers must disclose any food allergies or dietary restrictions before confirming the booking. While reasonable precautions are taken, the absence of allergens or cross-contact cannot be guaranteed.",
+  "Proper handling, storage, and consumption of leftover food after turnover shall be the customer's responsibility.",
+  "Any loss or damage to JUJA Brew & Bites equipment, utensils, or other property caused by the customer or their guests may be charged accordingly.",
+  "By confirming the booking and making payment, the customer acknowledges and agrees to the quotation, package inclusions, and these Terms and Conditions.",
+];
+const dineInTerms = [
+  "Full payment is required to confirm your advance order.",
+  "Items and the requested date and time are subject to availability and confirmation by JUJA Brew & Bites.",
+  "The quoted total covers the listed items and quantities. We will confirm any price adjustment before proceeding with changes.",
+  "Review the order details and contact JUJA Brew & Bites as soon as possible to request a change or cancellation.",
+];
+const termsByFulfillment = {
+  Pickup: pickupDeliveryTerms,
+  Delivery: pickupDeliveryTerms,
+  "Dine-in": dineInTerms,
+  Catering: eventTerms,
+  "Event Cart": eventTerms,
+  "Outdoor Event": eventTerms,
+};
 const savedGroups = { upcoming: "Today & upcoming", past: "Past orders", undated: "No order date" };
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const peso = (cents) => money.format(cents / 100);
@@ -231,18 +275,15 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAd
       <p className={styles.total}><span>Quotation total</span><strong>{peso(total)}</strong></p>
       {notes.trim() && <p className={styles.notes}>{notes.trim()}</p>}
       <footer>
-        {fulfillment === "Function room" ? (
+        {!termsByFulfillment[fulfillment] ? (
           <p>Subject to availability and confirmation by JUJA Brew &amp; Bites.</p>
         ) : (
-          <>
+          <section className={styles.terms} aria-label="Terms and Conditions">
             <p className="font-bold">Terms and Conditions</p>
             <ol className="mt-1 list-decimal space-y-1 pl-5">
-              <li>Full payment is required to confirm your advance order.</li>
-              <li>Items and the requested date and time are subject to availability and confirmation by JUJA Brew &amp; Bites.</li>
-              <li>The quoted total covers the listed items and quantities. We will confirm any price adjustment before proceeding with changes.</li>
-              <li>Review the order details and contact JUJA Brew &amp; Bites as soon as possible to request a change or cancellation.</li>
+              {termsByFulfillment[fulfillment].map((term) => <li key={term}>{term}</li>)}
             </ol>
-          </>
+          </section>
         )}
         <div className={styles.conforme}>
           <p><strong>Conforme</strong></p>

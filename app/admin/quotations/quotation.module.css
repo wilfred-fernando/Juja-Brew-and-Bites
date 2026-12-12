@@ -118,5 +118,6 @@
     left: 0;
     margin: 0;
   }
-  .print :is(tr, header, dl, footer, .total) { break-inside: avoid; }
+  .print .terms > p { break-after: avoid; }
+  .print :is(tr, header, dl, .terms li, .total) { break-inside: avoid; }
 }
