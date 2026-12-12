@@ -78,7 +78,7 @@
 
 @media print {
   @page quotation {
-    margin: 1in;
+    margin: .5in 1in;
   }
 
   :global(body):has(> .print) > :not(.print) { display: none !important; }
