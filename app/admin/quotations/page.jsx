@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { Plus, Printer, Save, Trash2 } from "lucide-react";
+import { GripVertical, Plus, Printer, Save, Trash2 } from "lucide-react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { manilaDate } from "@/lib/businessDay";
 import { isOptionGroupVisibleOn } from "@/lib/menuVisibility";
@@ -54,6 +57,22 @@ function formatDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);
+}
+
+function SortableQuoteLine({ line, disabled, children }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+    useSortable({ id: line.id, disabled });
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative flex items-start gap-2 bg-white py-2 text-sm ${isDragging ? "z-10 rounded-lg shadow-md" : ""}`}>
+      <button ref={setActivatorNodeRef} type="button" disabled={disabled} {...attributes} {...listeners}
+        aria-label={`Reorder ${line.name}`} title="Drag to reorder"
+        className="touch-none cursor-grab rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 active:cursor-grabbing disabled:opacity-40">
+        <GripVertical size={18} aria-hidden="true" />
+      </button>
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_5rem_auto] items-center gap-3">{children}</div>
+    </li>
+  );
 }
 
 function CustomDishEditor({ onAdd }) {
@@ -256,6 +275,10 @@ export default function QuotationsPage() {
   const [category, setCategory] = useState("");
   const [itemId, setItemId] = useState("");
   const [lines, setLines] = useState([]);
+  const lineSortSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const [discountCents, setDiscountCents] = useState(0);
   const [discountBps, setDiscountBps] = useState(null);
   const [savedQuote, setSavedQuote] = useState(null);
@@ -528,8 +551,18 @@ export default function QuotationsPage() {
 
           {lines.length > 0 && <section className={panel} aria-labelledby="quote-lines">
             <h2 id="quote-lines" className="text-base font-bold">Quoted items</h2>
+            <DndContext id="quoted-items" sensors={lineSortSensors} collisionDetection={closestCenter}
+              onDragEnd={({ active, over }) => {
+                if (!over || active.id === over.id) return;
+                setLines((current) => {
+                  const from = current.findIndex((line) => line.id === active.id);
+                  const to = current.findIndex((line) => line.id === over.id);
+                  return from < 0 || to < 0 ? current : arrayMove(current, from, to);
+                });
+              }}>
+            <SortableContext items={lines.map((line) => line.id)} strategy={verticalListSortingStrategy}>
             <ul className="divide-y divide-slate-200">
-              {lines.map((line) => <li key={line.id} className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-center gap-3 py-2 text-sm">
+              {lines.map((line) => <SortableQuoteLine key={line.id} line={line} disabled={busy || lines.length < 2}>
                 <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{line.name}</p>{line.options.length > 0 && <p className="text-slate-600">{details(line.options)}</p>}<p>{peso(line.unit)} each</p></div>
                 <input aria-label={`Quantity for ${line.name}`} className={`${field} max-w-20`} type="number" min="1" max="9999" value={line.quantity} onChange={(event) => {
                   const quantity = event.target.value;
@@ -557,8 +590,10 @@ export default function QuotationsPage() {
                       setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, note } : entry));
                     }} />
                 </label>
-              </li>)}
+              </SortableQuoteLine>)}
             </ul>
+            </SortableContext>
+            </DndContext>
           </section>}
           {(lines.length > 0 || discountCents !== 0 || discountBps != null) && <section className={panel}>
             <DiscountField label="Order discount" amount={discountCents} rate={discountBps} maximum={afterItemDiscounts}
