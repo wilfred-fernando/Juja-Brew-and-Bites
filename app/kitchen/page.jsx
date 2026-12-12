@@ -16,6 +16,7 @@ const supabase = getSupabaseClient();
 const ALERT_SOUND_SRC = "/sound/notification.mp3";
 const KDS_HISTORY_STATUSES = ["completed", "voided", "rejected"];
 const KDS_REPAIR_POLL_MS = 300000;
+const KDS_AVAILABILITY_POLL_MS = 60000;
 const KDS_TICKET_COLUMNS = [
   "id",
   "source_type",
@@ -523,9 +524,18 @@ export default function KitchenDisplay() {
 
   useEffect(() => {
     if (!showAvailabilityPanel || !assignedStoreId) return;
-    const timer = setInterval(() => { if (!availabilitySavingId) loadKitchenAvailabilityItems(); }, 10000);
-    return () => clearInterval(timer);
-  }, [showAvailabilityPanel, assignedStoreId, availabilitySavingId]);
+    const refreshAvailability = () => {
+      if (document.visibilityState === "visible") void loadKitchenAvailabilityItems();
+    };
+    const timer = window.setInterval(refreshAvailability, KDS_AVAILABILITY_POLL_MS);
+    document.addEventListener("visibilitychange", refreshAvailability);
+    window.addEventListener("online", refreshAvailability);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshAvailability);
+      window.removeEventListener("online", refreshAvailability);
+    };
+  }, [showAvailabilityPanel, assignedStoreId]);
 
   async function toggleKitchenItemAvailability(item) {
     if (availabilitySavingId || availabilityWritePending.current || !assignedStoreId || !item?.id) return;

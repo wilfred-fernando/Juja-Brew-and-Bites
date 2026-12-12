@@ -165,7 +165,7 @@ const RECEIPT_LOGO_URL = "https://images.jujabrewandbites.com/SIGNAGE%20light%20
 // Realtime subscriptions are the primary update path; polling only recovers missed events.
 const POS_AUTO_REFRESH_MS = 300000;
 const POS_WEB_ORDER_FALLBACK_MS = 300000;
-const POS_CATALOG_REFRESH_MS = 60000;
+const POS_CATALOG_REFRESH_MS = 300000;
 const POS_CATALOG_FULL_RECONCILE_MS = 7 * 24 * 60 * 60 * 1000;
 const bluetoothPrinterDeviceCache = new Map();
 const bluetoothPrinterCharacteristicCache = new Map();
