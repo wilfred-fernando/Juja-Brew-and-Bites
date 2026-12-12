@@ -21,7 +21,7 @@
   display: block;
   flex: none;
   height: auto;
-  width: min(36%, 10rem);
+  width: min(42%, 12rem);
 }
 
 .quote dt {
@@ -64,6 +64,15 @@
 .total strong { font-size: 1rem; }
 .notes { margin-top: 1rem; white-space: pre-wrap; }
 .quote footer { color: #475569; font-size: .75rem; margin-top: 1rem; }
+.contact {
+  border-top: 1px solid #cbd5e1;
+  display: grid;
+  font-style: normal;
+  gap: .125rem;
+  margin-top: 1rem;
+  padding-top: .65rem;
+  text-align: center;
+}
 .print { display: none; }
 
 @media print {
@@ -72,7 +81,7 @@
   .print .quote { border: 0; font-size: 12pt; padding: 0; }
   .print .quote :is(dt, small, footer) { font-size: inherit; }
   .print .quote h2 { font-size: 18pt; }
-  .print .logo { width: min(43.2%, 12rem); }
+  .print .logo { width: min(46%, 16rem); }
   .print .quote .total strong { font-size: 14pt; }
   .print :is(tr, header, dl, footer, .total) { break-inside: avoid; }
 }

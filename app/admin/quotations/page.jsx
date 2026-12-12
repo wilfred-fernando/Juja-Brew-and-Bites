@@ -221,6 +221,12 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAd
             </ol>
           </>
         )}
+        <address className={styles.contact}>
+          <strong>JUJA BREW &amp; BITES</strong>
+          <span>36D Visayas Ave., Pasong Tamo, Quezon City</span>
+          <span>09608490607 / 09681721610 / 09399228383</span>
+          <span>www.jujabrewandbites.com</span>
+        </address>
       </footer>
     </article>
   );
