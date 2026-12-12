@@ -30,7 +30,7 @@ const pickupDeliveryTerms = [
   "By confirming the order and making payment, the customer acknowledges and agrees to these Terms and Conditions.",
 ];
 const eventTerms = [
-  "A 50% down payment is required to confirm and secure the event booking. The remaining 50% is due on the day of the event.",
+  "A 50% down payment is required to confirm and secure the event booking, with the remaining 50% due on the day of the event, unless an alternative payment arrangement has been approved by JUJA Brew & Bites.",
   "All bookings are subject to the availability of the requested event date, time, menu selections, equipment, and service personnel.",
   "The quoted amount covers only the agreed menu, quantities, service duration, equipment, and package inclusions specified in the quotation.",
   "Additional guests, menu modifications, extended service hours, transportation, manpower, and other services outside the agreed package may incur additional charges.",
