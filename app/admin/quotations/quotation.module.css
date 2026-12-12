@@ -86,10 +86,10 @@
   .print .quote {
     border: 0;
     box-decoration-break: clone;
-    font-size: 12pt;
+    font-size: 13pt;
     padding: 0 0 .75in;
   }
-  .print .quote :is(dt, small, footer) { font-size: inherit; }
+  .print .quote :is(dt, small, table, footer) { font-size: inherit; }
   .print .quote h2 { font-size: 18pt; }
   .print .logo { width: min(46%, 16rem); }
   .print .quote .total strong { font-size: 14pt; }
