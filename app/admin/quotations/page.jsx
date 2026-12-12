@@ -74,6 +74,7 @@ function CustomDishEditor({ onAdd }) {
       options: [],
       unit: cents(values.get("unitPrice")),
       quantity: Number(values.get("quantity")),
+      quantityUnit: values.get("quantityUnit").trim(),
       custom: true,
     });
     setError("");
@@ -87,6 +88,9 @@ function CustomDishEditor({ onAdd }) {
         <label className="text-sm font-medium">Unit price (₱)<input className={field} name="unitPrice" type="number" min="0" max="9999999.99" step="0.01" required /></label>
         <label className="text-sm font-medium">Quantity<input className={field} name="quantity" type="number" min="1" max="9999" defaultValue="1" required /></label>
       </div>
+      <label className="block text-sm font-medium">Quantity unit (optional)
+        <input className={field} name="quantityUnit" maxLength={24} placeholder="e.g. trays, servings, pieces" />
+      </label>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button className={primary}><Plus size={16} /> Add custom dish</button>
     </form>
@@ -192,7 +196,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAd
                 {line.options.length > 0 && <small>{details(line.options)}</small>}
                 {line.note?.trim() && <small className="whitespace-pre-wrap">{line.note.trim()}</small>}
               </th>
-              <td>{line.quantity}</td><td>{peso(line.unit)}</td><td>
+              <td>{line.quantity}{line.quantityUnit?.trim() && <small className="whitespace-normal">{line.quantityUnit.trim()}</small>}</td><td>{peso(line.unit)}</td><td>
                 {peso(lineGross(line) - lineDiscount(line))}
                 {lineDiscount(line) > 0 && <small>−{peso(lineDiscount(line))} discount{line.discount_bps != null && ` (${line.discount_bps / 100}%)`}</small>}
               </td>
@@ -532,6 +536,14 @@ export default function QuotationsPage() {
                   setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantity } : entry));
                 }} />
                 <button type="button" className="rounded-lg p-2 text-red-700 hover:bg-red-50" aria-label={`Remove ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}><Trash2 size={16} /></button>
+                {line.custom && <label className="col-span-full text-sm font-medium">
+                  Quantity unit (optional)
+                  <input className={field} aria-label={`Quantity unit for ${line.name}`} maxLength={24}
+                    value={line.quantityUnit || ""} onChange={(event) => {
+                      const quantityUnit = event.target.value;
+                      setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantityUnit } : entry));
+                    }} />
+                </label>}
                 <div className="col-span-full">
                   <DiscountField label="Item discount" amount={line.discount_cents} rate={line.discount_bps} maximum={lineGross(line)}
                     onChange={(discount_cents, discount_bps) => setLines((current) => current.map((entry) =>
