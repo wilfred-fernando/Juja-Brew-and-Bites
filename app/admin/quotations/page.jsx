@@ -482,6 +482,7 @@ export default function QuotationsPage() {
               <label className="text-sm font-medium">Order time (optional)<input className={field} type="time" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} /></label>
               <label className="text-sm font-medium">Fulfillment<select className={field} value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
                 <option>Pickup</option><option>Delivery</option><option>Dine-in</option><option>Function room</option>
+                <option>Catering</option><option>Event Cart</option><option>Outdoor Event</option>
               </select></label>
               {fulfillment === "Delivery" && <label className="text-sm font-medium sm:col-span-2">
                 Delivery address
