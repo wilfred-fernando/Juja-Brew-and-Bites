@@ -351,8 +351,9 @@ export default function QuotationsPage() {
       && discountValue(lineGross(line), line.discount_cents, line.discount_bps) === lineDiscount(line));
   const branchName = savedBranchName || branch?.name || "";
   const validLines = lines.every((line) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) >= 1 && Number(line.quantity) <= 9999);
+  const validCustomNames = lines.every((line) => !line.custom || Boolean(line.name?.trim()));
   const hasMenuItems = lines.some((line) => !line.custom);
-  const canSave = Boolean(customer.trim() && validLines && validDiscounts && (!orderDate || formatDate(orderDate)));
+  const canSave = Boolean(customer.trim() && validLines && validCustomNames && validDiscounts && (!orderDate || formatDate(orderDate)));
   const ready = Boolean(canSave && branchName && orderDate && lines.length);
   const address = fulfillment === "Delivery" ? deliveryAddress.trim() : "";
   const quote = { customer, branch: branchName, orderDate, orderTime, fulfillment, deliveryAddress: address, lines, notes, subtotal, itemDiscounts, orderDiscount, discountBps, total };
@@ -563,7 +564,18 @@ export default function QuotationsPage() {
             <SortableContext items={lines.map((line) => line.id)} strategy={verticalListSortingStrategy}>
             <ul className="divide-y divide-slate-200">
               {lines.map((line) => <SortableQuoteLine key={line.id} line={line} disabled={busy || lines.length < 2}>
-                <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{line.name}</p>{line.options.length > 0 && <p className="text-slate-600">{details(line.options)}</p>}<p>{peso(line.unit)} each</p></div>
+                <div className="min-w-0 flex-1 break-words">
+                  {line.custom ? <label className="block font-semibold">
+                    Dish name
+                    <input className={field} value={line.name} maxLength={120} required aria-invalid={!line.name.trim()}
+                      onChange={(event) => {
+                        const name = event.target.value;
+                        setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, name } : entry));
+                      }} />
+                  </label> : <p className="font-semibold">{line.name}</p>}
+                  {line.options.length > 0 && <p className="text-slate-600">{details(line.options)}</p>}
+                  <p>{peso(line.unit)} each</p>
+                </div>
                 <input aria-label={`Quantity for ${line.name}`} className={`${field} max-w-20`} type="number" min="1" max="9999" value={line.quantity} onChange={(event) => {
                   const quantity = event.target.value;
                   setLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, quantity } : entry));
@@ -594,6 +606,7 @@ export default function QuotationsPage() {
             </ul>
             </SortableContext>
             </DndContext>
+            {!validCustomNames && <p role="alert" className="text-sm text-red-700">Enter a name for each custom dish.</p>}
           </section>}
           {(lines.length > 0 || discountCents !== 0 || discountBps != null) && <section className={panel}>
             <DiscountField label="Order discount" amount={discountCents} rate={discountBps} maximum={afterItemDiscounts}
