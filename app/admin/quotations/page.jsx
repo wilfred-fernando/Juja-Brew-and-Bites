@@ -244,6 +244,10 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAd
             </ol>
           </>
         )}
+        <div className={styles.conforme}>
+          <p><strong>Conforme</strong></p>
+          <p className={styles.signatureLine}>Printed name over signature</p>
+        </div>
         <address className={styles.contact}>
           <div>
             <strong>JUJA BREW &amp; BITES</strong>

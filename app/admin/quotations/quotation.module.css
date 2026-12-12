@@ -69,6 +69,18 @@
 .total strong { font-size: 1rem; }
 .notes { margin-top: 1rem; white-space: pre-wrap; }
 .quote footer { color: #475569; font-size: .75rem; margin-top: 1rem; }
+.conforme {
+  break-inside: avoid;
+  margin-top: 1.25rem;
+  max-width: 100%;
+  width: 18rem;
+}
+.signatureLine {
+  border-top: 1px solid #475569;
+  margin-top: 1.75rem;
+  padding-top: .25rem;
+  text-align: center;
+}
 .contact {
   display: grid;
   font-style: italic;
