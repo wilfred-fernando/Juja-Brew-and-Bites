@@ -285,7 +285,7 @@ export default function QuotationsPage() {
     if (savedGroup === "past") query = query.lt("order_date", today);
     else if (savedGroup === "undated") query = query.is("order_date", null);
     else query = query.gte("order_date", today);
-    query.order("order_date", { ascending: false })
+    query.order("order_date", { ascending: true })
       .order("updated_at", { ascending: false })
       .order("id", { ascending: false })
       .range(start, start + savedPageSize)
