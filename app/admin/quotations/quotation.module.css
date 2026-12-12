@@ -69,6 +69,7 @@
 .total strong { font-size: 1rem; }
 .notes { margin-top: 1rem; white-space: pre-wrap; }
 .quote footer { color: #475569; font-size: .75rem; margin-top: 1rem; }
+.terms li { text-align: justify; }
 .conforme {
   break-inside: avoid;
   margin-top: 1.25rem;

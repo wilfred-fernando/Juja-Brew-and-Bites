@@ -237,7 +237,7 @@ function Quote({ customer, branch, orderDate, orderTime, fulfillment, deliveryAd
   return (
     <article className={styles.quote} aria-label="Customer quotation preview">
       <header>
-        <h2>Advance Order Quotation</h2>
+        <h2>QUOTATION</h2>
         <Image className={styles.logo} src="/images/quotation-logo.png" width={1100} height={262} alt="JUJA Brew & Bites" unoptimized loading="eager" />
       </header>
       <dl>
