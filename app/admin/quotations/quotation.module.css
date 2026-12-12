@@ -83,10 +83,22 @@
 
   :global(body):has(> .print) > :not(.print) { display: none !important; }
   .print { display: block; page: quotation; }
-  .print .quote { border: 0; font-size: 12pt; padding: 0; }
+  .print .quote {
+    border: 0;
+    box-decoration-break: clone;
+    font-size: 12pt;
+    padding: 0 0 .75in;
+  }
   .print .quote :is(dt, small, footer) { font-size: inherit; }
   .print .quote h2 { font-size: 18pt; }
   .print .logo { width: min(46%, 16rem); }
   .print .quote .total strong { font-size: 14pt; }
+  .print .contact {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: 0;
+  }
   .print :is(tr, header, dl, footer, .total) { break-inside: avoid; }
 }
