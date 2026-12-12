@@ -9,13 +9,36 @@ export default function GiftCertificatePayment({ certificates, onChange, total, 
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [matches, setMatches] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const numericInput = !customerCheckout && /^\d+$/.test(code.trim());
+  const lookupDigits = numericInput ? code.trim() : "";
   const checkingRef = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    setMatches([]); setSearchError(""); setSearching(false);
+    if (lookupDigits.length < 4 || lookupDigits.length > 18 || disabled || checking || scanning) return;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error: lookupError } = await getSupabaseClient().rpc("search_pos_gift_certificates", { p_digits: lookupDigits, p_store_id: storeId });
+        if (cancelled) return;
+        if (lookupError) throw lookupError;
+        setMatches(data || []);
+      } catch (err) { if (!cancelled) setSearchError(err.message || "Unable to search certificates."); }
+      finally { if (!cancelled) setSearching(false); }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [lookupDigits, storeId, disabled, checking, scanning]);
+
   async function add(scannedCode) {
     if (disabled || checkingRef.current) return;
     const normalized = (scannedCode ?? code).trim().toUpperCase();
+    if (!customerCheckout && /^\d+$/.test(normalized)) return setError("Select a matching certificate below to apply it.");
     const codes = customerCheckout ? [normalized] : normalized.split(/[\s,;]+/).filter(Boolean);
     setError("");
     if (!normalized) return setError("Enter or scan a certificate code.");
@@ -42,7 +65,7 @@ export default function GiftCertificatePayment({ certificates, onChange, total, 
   return (
     <div className="rounded-xl border border-green-200 bg-green-50 p-3">
       <h3 className="text-sm font-bold text-green-900">Redeem e-GCs ({certificates.length} applied)</h3>
-      {!customerCheckout && <p className="mt-1 text-sm text-green-800">Add multiple certificates to this sale. Paste codes separated by a new line, space or comma, or scan each certificate.</p>}
+      {!customerCheckout && <p className="mt-1 text-sm text-green-800">Add multiple certificates to this sale. Type at least 4 digits to find a GC, paste full codes separated by a new line, space or comma, or scan each certificate.</p>}
       <p className="mt-1 text-xs text-green-800">₱100 per approved code. Internet required. {customerCheckout ? "Codes are applied when you place the order." : "Codes are used when the sale is saved."}</p>
       <div className="mt-2 flex gap-2">
         {customerCheckout ? <input aria-label="e-GC code" value={code} disabled={disabled || checking || scanning} autoComplete="off"
@@ -51,9 +74,24 @@ export default function GiftCertificatePayment({ certificates, onChange, total, 
         <textarea aria-label="e-GC codes" rows={3} value={code} disabled={disabled || checking || scanning} autoComplete="off"
           onChange={event => setCode(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void add(); } }}
-          placeholder="Paste one or more JUJA-GC codes" className="min-w-0 flex-1 rounded-lg border bg-white p-2 text-sm" />}
-        <button type="button" onClick={() => add()} disabled={disabled || checking || scanning} className="rounded-lg bg-green-800 px-3 text-xs font-bold text-white disabled:opacity-40">{checking ? "Checking…" : customerCheckout ? "Apply" : "Apply codes"}</button>
+          placeholder="Type 4+ digits or paste full JUJA-GC codes" className="min-w-0 flex-1 rounded-lg border bg-white p-2 text-sm" />}
+        <button type="button" onClick={() => add()} disabled={disabled || checking || scanning || numericInput} className="rounded-lg bg-green-800 px-3 text-xs font-bold text-white disabled:opacity-40">{checking ? "Checking…" : customerCheckout ? "Apply" : "Apply codes"}</button>
       </div>
+      {numericInput && !checking && !scanning && <div className="mt-2 space-y-2">
+        {lookupDigits.length < 4 ? <p className="text-sm">Type at least 4 digits to search.</p> : lookupDigits.length > 18 ? <p className="text-sm text-red-700">Enter no more than 18 digits.</p> : <>
+          {searching && <p role="status" className="text-sm">Finding active GCs…</p>}
+          {searchError && <p role="alert" className="text-sm text-red-700">{searchError}</p>}
+          {!searching && !searchError && matches.length === 0 && <p role="status" className="text-sm">No active, unexpired GCs match these digits.</p>}
+          <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label="Matching active gift certificates">{matches.map(gc => {
+            const applied = certificates.some(item => item.code === gc.code);
+            return <li key={gc.code}><button type="button" disabled={disabled || checking || searching || applied} onClick={() => { setError(""); void add(gc.code); }} className="w-full rounded-lg border bg-white p-3 text-left text-sm disabled:opacity-40">
+              <span className="block break-all font-semibold">{gc.code}{gc.gift_identification ? ` ${gc.gift_identification}` : ""}</span>
+              <span>₱{gc.amount} · {applied ? "Already applied" : "Select to apply"}</span>
+            </button></li>;
+          })}</ul>
+          {matches.length === 20 && <p className="text-xs">Showing up to 20 matches. Type more digits to narrow the results.</p>}
+        </>}
+      </div>}
       {!scanning && <button type="button" disabled={disabled || checking} onClick={() => { setError(""); setScanning(true); onChecking(true); }} className="mt-2 w-full rounded-lg border border-green-600 bg-white p-2 text-xs font-semibold disabled:opacity-40">{certificates.length ? "Scan another e-GC" : "Scan e-GC with camera"}</button>}
       {scanning && <GiftCertificateScanner onClose={() => { setScanning(false); onChecking(false); }} onResult={value => {
         setScanning(false); onChecking(false); setCode(value); void add(value);
