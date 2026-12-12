@@ -77,8 +77,12 @@
 .print { display: none; }
 
 @media print {
+  @page quotation {
+    margin: 1in;
+  }
+
   :global(body):has(> .print) > :not(.print) { display: none !important; }
-  .print { display: block; }
+  .print { display: block; page: quotation; }
   .print .quote { border: 0; font-size: 12pt; padding: 0; }
   .print .quote :is(dt, small, footer) { font-size: inherit; }
   .print .quote h2 { font-size: 18pt; }
