@@ -55,8 +55,13 @@
 .quote :is(th, td):first-child {
   text-align: left;
   white-space: normal;
-  width: 100%;
 }
+
+.quote :is(th, td):not(:first-child) { padding-inline: .5rem; }
+.quote th[scope="col"]:nth-child(2) { width: 12%; min-width: 3rem; }
+.quote th[scope="col"]:nth-child(3) { width: 18%; }
+.quote th[scope="col"]:nth-child(4) { width: 22%; }
+.quote td:last-child small { white-space: normal; }
 
 .quote small { color: #475569; display: block; font-weight: 400; }
 
@@ -90,6 +95,7 @@
     padding: 0 0 .75in;
   }
   .print .quote :is(dt, small, table, footer) { font-size: inherit; }
+  .print .quote :is(th, td):not(:first-child) { padding-inline: .65rem; }
   .print .quote h2 { font-size: 18pt; }
   .print .logo { width: min(46%, 16rem); }
   .print .quote .total strong { font-size: 14pt; }
