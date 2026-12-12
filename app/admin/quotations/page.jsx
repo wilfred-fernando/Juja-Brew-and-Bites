@@ -281,7 +281,7 @@ export default function QuotationsPage() {
     const start = savedPage * savedPageSize;
     const today = manilaDate();
     let query = getSupabaseClient().from("advance_order_quotations")
-      .select("id, customer, branch_name, order_date");
+      .select("id, customer, order_date, order_time");
     if (savedGroup === "past") query = query.lt("order_date", today);
     else if (savedGroup === "undated") query = query.is("order_date", null);
     else query = query.gte("order_date", today);
@@ -447,7 +447,7 @@ export default function QuotationsPage() {
               {savedList.slice(0, savedPageSize).map((row) => <li key={row.id}>
                 <button type="button" disabled={busy} onClick={() => openQuote(row.id)} className="flex w-full flex-wrap justify-between gap-2 py-2 text-left text-sm hover:underline">
                   <span className="font-semibold">{row.customer}{row.id === savedQuote?.id && " (open)"}</span>
-                  <span className="text-slate-600">{details([row.branch_name, formatDate(row.order_date)].filter(Boolean))}</span>
+                  <span className="text-slate-600">{details([formatDate(row.order_date), formatOrderTime(row.order_time)].filter(Boolean))}</span>
                 </button>
               </li>)}
             </ul> : <p className="text-sm text-slate-600">No saved quotations in this group.</p>}
