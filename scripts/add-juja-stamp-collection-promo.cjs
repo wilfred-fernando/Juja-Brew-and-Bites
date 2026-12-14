@@ -21,7 +21,7 @@ OR keep collecting to 25 stamps for a FREE blue or green tumbler! 💙💚
 
 For the full 25-stamp card, collect 5 Signature drink stamps + 20 other drink stamps.
 
-📲 Tap JOIN NOW in your customer portal before purchasing to start earning!
+📲 Link your loyalty account to your customer account to earn JUJA stamps automatically on eligible drinks.
 
 📅 December 1, 2026–January 15, 2027
 

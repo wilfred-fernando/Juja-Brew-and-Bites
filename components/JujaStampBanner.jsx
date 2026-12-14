@@ -10,7 +10,6 @@ const supabase = getSupabaseClient();
 export default function JujaStampBanner({ userId, member, onViewVouchers, onLinkAccount }) {
   const [card, setCard] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
   const [phase, setPhase] = useState(() => jujaStampPhase());
   const [superAdminPreview, setSuperAdminPreview] = useState(false);
@@ -46,15 +45,6 @@ export default function JujaStampBanner({ userId, member, onViewVouchers, onLink
     };
   }, [load]);
 
-  async function join() {
-    setJoining(true);
-    setError("");
-    const { data, error: joinError } = await supabase.rpc("join_juja_stamp_card", { p_member_id: member.id });
-    if (joinError) setError("Unable to join right now. Please try again.");
-    else setCard(data);
-    setJoining(false);
-  }
-
   const previewCounts = previewState === "complete" ? [5, 20] : previewState === "collecting" ? [3, 12] : [0, 0];
   const signature = superAdminPreview ? previewCounts[0] : Math.min(5, Number(card?.signature_stamps || 0));
   const drinks = superAdminPreview ? previewCounts[1] : Math.min(20, Number(card?.drink_stamps || 0));
@@ -69,7 +59,7 @@ export default function JujaStampBanner({ userId, member, onViewVouchers, onLink
           <h3 id="juja-stamps-title" className="mt-2 text-2xl font-bold text-slate-900">Collect 25 stamps get 26oz JUJA Tumbler for FREE</h3>
           <p className="mt-2 text-sm text-slate-600">Collect 5 Signature drinks stamps + 20 other drink stamps</p>
           <p className="mt-2 text-sm font-semibold text-rose-700">Promo period: {JUJA_STAMP_PERIOD} only</p>
-          <p className="mt-2 text-xs leading-relaxed text-slate-500">Tap JOIN NOW before purchasing. Earn one juja stamp per purchased drink after joining. Signature drinks fill signature slots only. Your free tumbler voucher is created automatically when all stamps are complete.</p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">Earn one JUJA stamp per eligible purchased drink when your loyalty account is linked to your customer account. Signature drinks fill signature slots only. Your free tumbler voucher is created automatically when all stamps are complete.</p>
           <p className="mt-2 text-xs font-semibold text-rose-700">Eligible drinks earn both JUJA stamps and loyalty points.</p>
           <p className="mt-1 text-xs text-slate-500">Free and redeemed items do not earn stamps. Refunded drinks have their stamps reversed.</p>
         </div>
@@ -91,7 +81,7 @@ export default function JujaStampBanner({ userId, member, onViewVouchers, onLink
         </div>
       )}
 
-      {(card?.joined_at || superAdminPreview) && (
+      {(card || superAdminPreview) && (
         <div className="mt-5 space-y-5 rounded-2xl border border-rose-100 bg-white/75 p-4 sm:p-5">
           {[["Latte (Signature)", signature, 5], ["Other drinks", drinks, 20]].map(([label, count, target]) => (
             <div key={label}>
@@ -110,15 +100,14 @@ export default function JujaStampBanner({ userId, member, onViewVouchers, onLink
       )}
 
       <div className="mt-5">
-        {superAdminPreview ? <p className="text-xs font-medium text-slate-500">Super admins can view every card state without joining, including before the promo starts.</p>
+        {superAdminPreview ? <p className="text-xs font-medium text-slate-500">Super admins can view every card state including before the promo starts.</p>
           : loading ? <p role="status" className="text-sm text-slate-500">Loading your stamp card…</p>
           : error ? <><p role="alert" className="mb-2 text-sm text-red-700">{error}</p><button type="button" onClick={load} className="text-sm font-bold text-rose-700 underline">Try again</button></>
           : complete || redeemed ? <button type="button" onClick={onViewVouchers} className="rounded-full bg-rose-600 px-6 py-3 text-sm font-bold text-white">View tumbler voucher</button>
-          : phase === "upcoming" ? <p className="text-sm font-semibold text-rose-700">JOIN and START collecting on December 1, 2026</p>
+          : phase === "upcoming" ? <p className="text-sm font-semibold text-rose-700">Start collecting on December 1, 2026</p>
           : phase === "ended" ? <p className="text-sm font-semibold text-slate-600">This stamp promo ended on January 15, 2027.</p>
-          : !member?.id ? <button type="button" onClick={onLinkAccount} className="rounded-full bg-rose-600 px-6 py-3 text-sm font-bold text-white">Link loyalty account to join</button>
-          : !card?.joined_at ? <button type="button" onClick={join} disabled={joining} className="rounded-full bg-rose-600 px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{joining ? "Joining…" : "JOIN NOW"}</button>
-          : <p className="text-xs text-slate-500">You’re enrolled. Your qualifying purchases now earn stamps.</p>}
+          : !member?.id ? <button type="button" onClick={onLinkAccount} className="rounded-full bg-rose-600 px-6 py-3 text-sm font-bold text-white">Link your loyalty account</button>
+          : <p className="text-xs text-slate-500">Your qualifying purchases earn stamps automatically.</p>}
       </div>
     </section>
   );
