@@ -206,7 +206,7 @@ export default function MenuAdminPage() {
         panda_available: form.panda_available !== false,
         variants: optionGroups.map((group) => ({
           ...group,
-          templateId: group.isRequired || /^variants?$/i.test(String(group.name || "").trim()) ? undefined : group.templateId,
+          templateId: /^variants?$/i.test(String(group.name || "").trim()) ? undefined : group.templateId,
           posOnly: !!group.posOnly,
           hidePublic: !!group.hidePublic,
           maxSelection: group.isMultiSelect ? normalizeMaxSelection(group.maxSelection ?? group.max_selection) : null,
@@ -324,8 +324,8 @@ export default function MenuAdminPage() {
       if (error) throw error;
 
       setOptionGroups((groups) => groups.map((group) => String(group.templateId) === String(saved.id) ? {
-        ...group, ...visibilityFields(saved), name: saved.name, isRequired: saved.is_required, isMultiSelect: saved.is_multi_select,
-        maxSelection: saved.max_selection, posOnly: saved.pos_only, hidePublic: saved.hide_public, options: saved.options,
+        ...group, ...visibilityFields(saved), name: saved.name,
+        posOnly: saved.pos_only, hidePublic: saved.hide_public, options: saved.options,
       } : group));
       alert("Template saved. All attached menu items are synchronized.");
       setEditingTemplate(null);
@@ -806,15 +806,7 @@ export default function MenuAdminPage() {
                 className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm"
               />
 
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={false}
-                  disabled
-                  onChange={(e) => setTemplateForm({ ...templateForm, is_required: e.target.checked })}
-                />
-                Required
-              </label>
+              <p className="text-xs text-slate-500">Required selection is set for each item after adding this optional group.</p>
 
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -1137,7 +1129,7 @@ export default function MenuAdminPage() {
                     Variants are edited on this item only. Saved templates are for optional groups such as add-ons and flavors.
                   </p>
 
-                  <button type="button" onClick={() => setOptionGroups((groups) => [...groups, { id: crypto.randomUUID(), name: "Variant", isRequired: true, isMultiSelect: false, options: [{ id: crypto.randomUUID(), name: "", price: 0, grab_price: "", panda_price: "" }] }])} className="mb-3 w-full rounded-xl border border-slate-300 bg-white py-3 text-sm font-bold">+ Add Item Variant</button>
+                  <button type="button" onClick={() => setOptionGroups((groups) => [...groups, { id: crypto.randomUUID(), name: "Variant", isRequired: true, isMultiSelect: false, maxSelection: "", options: [{ id: crypto.randomUUID(), name: "", price: 0, grab_price: "", panda_price: "" }] }])} className="mb-3 w-full rounded-xl border border-slate-300 bg-white py-3 text-sm font-bold">+ Add Item Variant</button>
                   <button
                     type="button"
                     onClick={addOptionGroup}
@@ -1236,10 +1228,26 @@ export default function MenuAdminPage() {
 
                   <div className="space-y-3 mb-6">
                     {optionGroups.map((group) => {
-                      const local = group.isRequired || /^variants?$/i.test(String(group.name || "").trim()) || !group.templateId;
+                      const local = /^variants?$/i.test(String(group.name || "").trim()) || !group.templateId;
                       const update = (patch) => setOptionGroups((groups) => groups.map((entry) => entry.id === group.id ? { ...entry, ...patch } : entry));
                       return <div key={group.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                         <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-semibold">{group.name}</h4><p className="text-xs text-slate-500">{local ? "Item-specific variant" : "Linked optional group · Edit in Saved Templates above"}</p></div><button type="button" onClick={() => removeOptionGroup(group.id)} className="rounded-lg border px-3 py-2 text-xs">Remove from item</button></div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium">
+                            <input type="checkbox" checked={!!group.isRequired} disabled={local} onChange={(event) => update({ isRequired: event.target.checked })} />
+                            Required selection
+                            {local && <span className="text-slate-400">(item variants are required)</span>}
+                          </label>
+                          <label className="block text-xs font-medium">Selection type
+                            <select value={group.isMultiSelect ? "multiple" : "single"} onChange={(event) => update({ isMultiSelect: event.target.value === "multiple", maxSelection: event.target.value === "multiple" ? (group.maxSelection ?? "") : "" })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2">
+                              <option value="single">Single select</option>
+                              <option value="multiple">Multi select</option>
+                            </select>
+                          </label>
+                          {group.isMultiSelect && <label className="block text-xs font-medium sm:col-start-2">Maximum selections
+                            <input type="number" min="1" value={group.maxSelection ?? ""} onChange={(event) => update({ maxSelection: event.target.value })} placeholder="No limit" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" />
+                          </label>}
+                        </div>
                         {local ? <>
                           <label className="block text-xs font-semibold">Group name<input value={group.name} onChange={(event) => update({ name: event.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
                           <MenuVisibilitySelection value={group} onChange={(value) => update(value)} />
