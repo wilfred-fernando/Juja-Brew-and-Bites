@@ -1774,7 +1774,11 @@ function buildReceiptText({
     lines.push(receiptPair("Discount", `-${receiptAmount(discountValue)}`));
   }
   lines.push(receiptPair("Total", receiptAmount(totalValue)));
-  if (Number(order?.source_metadata?.reservation_credit || 0) > 0) {
+  if (Number(order?.source_metadata?.reservation_advance_total ?? order?.source_metadata?.reservation_credit ?? 0) > 0) {
+    if (Number(order.source_metadata.reservation_excess_refund || 0) > 0) {
+      lines.push(receiptPair("Advance payment", receiptAmount(order.source_metadata.reservation_advance_total)));
+      lines.push(receiptPair("Cash returned", receiptAmount(order.source_metadata.reservation_excess_refund)));
+    }
     lines.push(receiptPair("Reservation fee applied", receiptAmount(order.source_metadata.reservation_credit)));
     lines.push(receiptPair("Collected this bill", receiptAmount(order.source_metadata.reservation_remaining_collected)));
     lines.push("Booking: " + (order.source_metadata.reservation_booking_name || order.customer_name || "Customer name unavailable"));
@@ -3724,7 +3728,7 @@ function DiscountBeneficiaryModal({ open, loading, beneficiaries = [], ruleName,
   );
 }
 
-function PaymentModal({ open, onClose, paymentTypes, selectedPayment, onSelect, onConfirm, total, paymentAmount, setPaymentAmount, storeId, charging, webCertificates = [], reservationCredit = 0, bookingPayment = false }) {
+function PaymentModal({ open, onClose, paymentTypes, selectedPayment, onSelect, onConfirm, total, paymentAmount, setPaymentAmount, storeId, charging, webCertificates = [], reservationCredit = 0, bookingPayment = false, bookingBill = 0 }) {
   const [certificates, setCertificates] = useState([]);
   const [checkingGc, setCheckingGc] = useState(false);
   const [gcDialogOpen, setGcDialogOpen] = useState(false);
@@ -3825,7 +3829,7 @@ function PaymentModal({ open, onClose, paymentTypes, selectedPayment, onSelect, 
   return (
     <ModalShell open={open} onClose={() => !charging && !checkingGc && !gcDialogOpen && onClose()} title="Payment" subtitle="Select Payment Type" z={150} wide>
       <fieldset disabled={charging} className="space-y-4">
-        {bookingPayment && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-800">Final bill: {peso2(Number(total) + reservationCredit)} · Reservation fee applied: {peso2(reservationCredit)} · Remaining to collect: {peso2(total)}</p>}
+        {bookingPayment && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-800">Final bill: {peso2(bookingBill)} · Advance payment: {peso2(reservationCredit)} · Remaining to collect: {peso2(total)}{reservationCredit > bookingBill && <strong className="mt-2 block text-red-700">Return cash to customer: {peso2(reservationCredit - bookingBill)}. This will be deducted from this shift’s sales and cash.</strong>}</p>}
         {open && gcDialogOpen && <GiftCertificatePaymentDialog legacy={gcDialogOpen === "legacy"} onClose={() => setGcDialogOpen(false)} checking={checkingGc} certificates={certificates} onChange={changeCertificates} total={total} storeId={storeId} disabled={charging} onChecking={setCheckingGc} />}
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <div className="space-y-4">
@@ -5392,7 +5396,7 @@ export default function POSPage() {
       rows.reduce((sum, r) => {
         const entries = rowPaymentEntries(r);
         const paidTotal = entries.reduce((entrySum, entry) => entrySum + Number(entry.amount || 0), 0) || Number(r.total_collected || r.net_sales || 0) || 1;
-        const refundAmount = rowRefundAmount(r);
+        const refundAmount = r.source_metadata?.reservation_excess_refund ? 0 : rowRefundAmount(r);
         return (
           sum +
           entries
@@ -5425,7 +5429,8 @@ export default function POSPage() {
     const knownPaymentKeys = ["cash", "gcash", "qrph", "grabfood", "grab dine out", "grabdineout", "card", "panda", "foodpanda", "no payment required", "nopaymentrequired"];
     const additionalMethods = [...new Set(rows.flatMap(rowPaymentEntries).map((entry) => entry.method))].filter((method) => !paymentMatches(method, knownPaymentKeys));
     const cashPayments = paymentGrossTotal("cash") + reservationExtra.cash;
-    const cashRefunds = paymentRefundTotal("cash");
+    const excessAdvanceRefunds = rows.reduce((sum, row) => sum + Number(row.source_metadata?.reservation_excess_refund || 0), 0);
+    const cashRefunds = paymentRefundTotal("cash") + excessAdvanceRefunds;
     const grossSales = rows.reduce((sum, r) => sum + Number(r.gross_sales || r.total_collected || r.net_sales || 0), 0);
     const discounts = rows.reduce((sum, r) => sum + Number(r.discounts || r.discount || 0), 0);
     const discountBreakdown = buildShiftDiscountBreakdown(rows, receiptItemRows);
@@ -5450,7 +5455,7 @@ export default function POSPage() {
       expectedCash: Number(startingCash || 0) + cashPayments + gcCashCollected - cashRefunds,
       payments: {
         ...Object.fromEntries(additionalMethods.map((method) => [method, paymentNetTotal(method)])),
-        Cash: paymentNetTotal("cash") + reservationExtra.payments.Cash,
+        Cash: paymentNetTotal("cash") + reservationExtra.payments.Cash - excessAdvanceRefunds,
         Gcash: paymentNetTotal("gcash"),
         QRPH: paymentNetTotal("qrph") + reservationExtra.payments.QRPH,
         GrabFood: paymentNetTotal("grabfood"),
@@ -9786,7 +9791,6 @@ export default function POSPage() {
       }
       if (Number(selectedBooking.deposit_amount) > 0 && selectedBooking.payment_method !== "Waived" && !selectedBooking.voucher)
         return showToast("error", "Reservation Fee Required", "Record the reservation fee before final checkout.");
-      if (totalDue < reservationCredit) return showToast("error", "Bill Below Reservation Credit", "The final bill must cover the reservation voucher in full.");
       bookingCheckoutKeyRef.current ||= crypto.randomUUID();
     }
     if (charging) return;
@@ -11807,7 +11811,7 @@ export default function POSPage() {
         onAllow={handlePrinterPermissionAllow}
       />
       {shiftCashModal}
-      <PaymentModal open={paymentOpen} onClose={() => setPaymentOpen(false)} paymentTypes={paymentTypes} selectedPayment={selectedPayment} onSelect={(name) => setSelectedPayment(name)} onConfirm={confirmCharge} total={isVipBooking ? Math.max(0, totalDue - reservationCredit) : totalDue} reservationCredit={isVipBooking ? reservationCredit : 0} bookingPayment={isVipBooking} paymentAmount={paymentAmount} setPaymentAmount={setPaymentAmount} storeId={getResolvedBranchId()} charging={charging} webCertificates={activeWebGcCodes} />
+      <PaymentModal open={paymentOpen} onClose={() => setPaymentOpen(false)} paymentTypes={paymentTypes} selectedPayment={selectedPayment} onSelect={(name) => setSelectedPayment(name)} onConfirm={confirmCharge} total={isVipBooking ? Math.max(0, totalDue - reservationCredit) : totalDue} reservationCredit={isVipBooking ? reservationCredit : 0} bookingPayment={isVipBooking} bookingBill={totalDue} paymentAmount={paymentAmount} setPaymentAmount={setPaymentAmount} storeId={getResolvedBranchId()} charging={charging} webCertificates={activeWebGcCodes} />
       <ReceiptPreviewModal open={receiptOpen} onClose={() => setReceiptOpen(false)} receiptText={receiptText} />
     </div>
   );

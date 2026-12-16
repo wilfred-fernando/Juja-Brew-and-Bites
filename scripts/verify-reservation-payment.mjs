@@ -7,7 +7,9 @@ assert.deepEqual(reservationPayment(1000,1000),[{method:'Reservation Fee Applied
 assert.deepEqual(reservationPayment(1000.01,1000,[{method:'QRPH',amount:0.01}]),[
   {method:'Reservation Fee Applied',amount:1000},{method:'QRPH',amount:0.01},
 ]);
-assert.throws(()=>reservationPayment(999,1000),/cover/);
+assert.deepEqual(reservationPayment(999,1000),[{method:'Reservation Fee Applied',amount:999}]);
+assert.deepEqual(reservationPayment(0,1000),[]);
+assert.throws(()=>reservationPayment(-1,1000),/valid/);
 assert.throws(()=>reservationPayment(5000,1000,[{method:'Cash',amount:5000}]),/remaining/);
 assert.throws(()=>reservationPayment(5000,1000,[{method:'JUJA e-GC',amount:4000}]),/Use Cash/);
 assert.deepEqual(reservationPayment(5000,1000,[{method:'Cash',amount:2500},{method:'Cash',amount:2000}],500),[
