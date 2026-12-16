@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { reservationReceiptItems } from '../lib/bookings/receiptDisplay.mjs';
+import { reservationReceiptItems, reservationReceiptNet } from '../lib/bookings/receiptDisplay.mjs';
 const originals=[599,749,499,799,500,250];
 const adjusted=[422.62,528.44,352.06,563.73,352.77,176.38];
 const rows=originals.map((n,i)=>({quantity:1,gross_sales:adjusted[i],net_sales:adjusted[i],unit_price:n,source_metadata:{reservation_original_line_net:n,reservation_recognized_credit:n-adjusted[i]}}));
@@ -14,3 +14,11 @@ assert.equal(discounted.unitPrice,100);assert.equal(discounted.net_sales,180);as
 const normal={quantity:1,unitPrice:100};assert.deepEqual(reservationReceiptItems({},[normal]),[normal]);
 assert.equal(reservationReceiptItems({source_metadata:{transaction_kind:'booking_reservation_fee'},customer_name:'Test'},[normal])[0].instructions,'Booking Test');
 console.log('PASS: original function-room prices total 3396, repeated display stays correct, genuine discounts and ordinary receipts preserved; inputs unchanged.');
+
+const excess={total:'0',net_amount:'0',net_sales:0,total_collected:0,refund_amount:'1440.00',source_metadata:{reservation_excess_refund:1440}};
+assert.equal(reservationReceiptNet(excess),-1440);
+assert.equal(reservationReceiptNet({...excess,net_sales:-1440}),-1440);
+assert.equal(reservationReceiptNet({...excess,total_collected:undefined}),-1440);
+assert.equal(reservationReceiptNet({net_sales:0,total_collected:100}),0);
+assert.equal(reservationReceiptNet({net_sales:50,total_collected:100}),50);
+console.log('PASS: P2872555 displays -1440, preserves zero/ordinary/refunded receipts, and never deducts excess twice.');

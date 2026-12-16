@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { excludesFunctionRoomLoyalty } from "@/lib/bookings/loyaltyEligibility.mjs";
-import { reservationBookingName, reservationReceiptItems } from "@/lib/bookings/receiptDisplay.mjs";
+import { reservationBookingName, reservationReceiptItems, reservationReceiptNet } from "@/lib/bookings/receiptDisplay.mjs";
 import { bookingDisplayLabel, bookingReceiptLabel } from "@/lib/bookings/posBookingDisplay.mjs";
 import { bookingsForSavedTicket, savedTicketBookingLocked } from "@/lib/bookings/resumedBooking.mjs";
 import ChargedDiningOptionDialog from "@/components/pos/ChargedDiningOptionDialog";
@@ -10965,7 +10965,7 @@ export default function POSPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[12px] font-bold text-slate-800 truncate">{r.receipt_number}</p>
-                        <span className="text-[12px] font-semibold text-[#FC687D]">{peso2(r.total_collected || r.net_sales || 0)}</span>
+                        <span className="text-[12px] font-semibold text-[#FC687D]">{peso2(r.source_metadata?.reservation_excess_refund ? reservationReceiptNet(r) : r.total_collected || r.net_sales || 0)}</span>
                       </div>
                       <p className="text-[10px] font-semibold italic text-slate-400 truncate">
                         {r.date || ""} · {r.payment_type || "Other"} · {r.status || "Closed"}
@@ -11025,7 +11025,7 @@ export default function POSPage() {
                       </div>
                       <div className="rounded-lg bg-white border border-slate-100 p-2"><span className="block text-[9px] font-bold uppercase text-slate-400">Gross</span><b>{peso2(selectedReceipt.gross_sales || 0)}</b></div>
                       <div className="rounded-lg bg-white border border-slate-100 p-2"><span className="block text-[9px] font-bold uppercase text-slate-400">Discount</span><b>{peso2(selectedReceipt.discounts || 0)}</b></div>
-                      <div className="rounded-lg bg-white border border-slate-100 p-2"><span className="block text-[9px] font-bold uppercase text-slate-400">Net</span><b>{peso2(selectedReceipt.net_sales || 0)}</b></div>
+                      <div className="rounded-lg bg-white border border-slate-100 p-2"><span className="block text-[9px] font-bold uppercase text-slate-400">Net</span><b>{peso2(reservationReceiptNet(selectedReceipt))}</b></div>
                       <div className="rounded-lg bg-white border border-slate-100 p-2"><span className="block text-[9px] font-bold uppercase text-slate-400">Payment</span><b>{selectedReceipt.payment_type || "-"}</b></div>
                     </div>
                     <div className="space-y-2">
