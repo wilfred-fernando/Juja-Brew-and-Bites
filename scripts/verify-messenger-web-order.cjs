@@ -27,8 +27,8 @@ async function verifyChat() {
   };
   const catalog = {
     stores: [{ id: storeId, customer_ordering_status: "open" }],
-    items: [{ id: "item", name: "Milk Tea", price: 90, variants: [
-      { id: "size", name: "Size", isRequired: true, options: [{ id: "large", name: "Large", price: 10 }] },
+    items: [{ id: "item", name: "Choco Java Chip Frappe", price: 90, variants: [
+      { id: "size", name: "Size", isRequired: true, options: [{ id: "regular", name: "Regular", price: 0 }, { id: "large", name: "Large", price: 10 }] },
     ] }],
     optionGroupStoreAvailability: [], optionSelectionStoreAvailability: [],
   };
@@ -65,7 +65,9 @@ async function verifyChat() {
   async function send(text = "", attachments = []) {
     const input = { text, payload: "", attachments, pageId: "test", psid: "test" };
     const turn = await exportsObject.getMessengerOrderTurn(admin, input);
-    return turn && exportsObject.advanceMessengerOrder(admin, input, turn);
+    const messages = turn && await exportsObject.advanceMessengerOrder(admin, input, turn);
+    for (const message of messages || []) assert.equal(message.quick_replies, undefined);
+    return messages;
   }
   assert.equal(await send("Hello"), null);
   const [offer] = await send("How do I order?");
@@ -74,10 +76,19 @@ async function verifyChat() {
   assert.equal(await send("What is the weather?"), null);
   assert.match((await send("2"))[0].text, /Which branch/);
   await send("Pasong Tamo");
-  await send("Pickup");
-  await send("Test Customer | 09123456789");
-  assert.match((await send("2 x Milk Tea"))[0].text, /Choose Size/);
-  assert.match((await send("2 x Milk Tea | Large"))[0].text, /₱200.00/);
+  assert.match((await send("For pickup po"))[0].text, /What name/);
+  assert.match((await send("Test Customer"))[0].text, /contact number/);
+  await send("09123456789");
+  assert.match((await send("choco java chip"))[0].text, /Choco Java Chip Frappe. Is that correct/);
+  assert.match((await send("For delivery po"))[0].text, /delivery address/);
+  assert.match((await send("For pickup po"))[0].text, /Is that correct/);
+  assert.match((await send("Magkano po lahat?"))[0].text, /give you the total after/);
+  assert.match((await send("Yes po"))[0].text, /How many/);
+  assert.match((await send("2 po"))[0].text, /Which Size.*Regular, Large/);
+  assert.match((await send("Large po"))[0].text, /₱200.00/);
+  await send("Edit items");
+  assert.match((await send("2 large choco java chip"))[0].text, /2 × Choco Java Chip Frappe \(Large\)/);
+  assert.match((await send("Yes"))[0].text, /₱200.00/);
   const qr = await send("Confirm order");
   assert.match(qr[1].attachment.payload.url, /qrph_pasong-tamo\.jpg$/);
   assert.equal(submissions, 0);
