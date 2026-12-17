@@ -18,7 +18,7 @@ async function verifyChat() {
     ] },
     "@/lib/menuVisibility": { isOptionGroupVisibleOn: group => group.show_customer !== false && group.isAvailable !== false && group.is_available !== false },
     "@/lib/menuPromos": { isPromoMenuItem: () => false },
-    "@/lib/menuAvailability.mjs": { withBranchMenuAvailability: items => items, isMenuItemAvailableAtBranch: () => true },
+    "@/lib/menuAvailability.mjs": await import("../lib/menuAvailability.mjs"),
     "@/lib/storeOrderingStatus": { storeOrderingStatusMessage: () => null },
     "@/lib/storage/r2": { uploadR2Object: async ({ contentType }) => {
       assert.equal(contentType, "image/png");
@@ -27,6 +27,7 @@ async function verifyChat() {
   };
   const catalog = {
     stores: [{ id: storeId, customer_ordering_status: "open" }],
+    categories: [], itemStoreAvailability: [], categoryStoreAvailability: [], itemStoreStock: [],
     items: [{ id: "item", name: "Choco Java Chip Frappe", price: 90, variants: [
       { id: "size", name: "Size", isRequired: true, options: [{ id: "regular", name: "Regular", price: 0 }, { id: "large", name: "Large", price: 10 }] },
       { id: "extras", name: "Add-ons", isMultiSelect: true, maxSelection: 2, options: [
@@ -41,6 +42,18 @@ async function verifyChat() {
     optionGroupStoreAvailability: [{ store_id: storeId, group_key: "sugar level", is_available: false }],
     optionSelectionStoreAvailability: [{ store_id: storeId, group_key: "add-ons", option_key: "coffee jelly", is_available: false }],
   };
+  const flavor = { id: "flavor", name: "Flavor", isRequired: true, options: [{ id: "korean", name: "Korean Spicy", price: 0 }] };
+  catalog.items.push(
+    { id: "wings", name: "Chicken Wings", price: 0, is_available: false, variants: [
+      { id: "serving", name: "Variants", isRequired: true, options: [{ id: "2pc", name: "2pcs with rice", price: 139 }] },
+      flavor,
+    ] },
+    { id: "tray", name: "Tray | Chicken Wings", price: 0, variants: [
+      { id: "tray-size", name: "Variant", isRequired: true, options: [{ id: "party", name: "Party Tray", price: 1799 }] },
+      flavor,
+    ] },
+  );
+  catalog.itemStoreAvailability.push({ item_id: "wings", store_id: storeId, is_available: true });
   const source = fs.readFileSync("lib/messenger/order.js", "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(compiled, { exports: exportsObject, require: name => modules[name], URL, AbortSignal, Buffer,
@@ -89,6 +102,15 @@ async function verifyChat() {
   assert.match((await send("For pickup po"))[0].text, /What name/);
   assert.match((await send("Test Customer"))[0].text, /contact number/);
   await send("09123456789");
+  catalog.itemStoreStock.push({ item_id: "wings", store_id: storeId, is_available: false });
+  assert.match((await send("Chicken wings"))[0].text, /^Chicken Wings is currently unavailable/);
+  assert.match((await send("wings 2pc korean spicy"))[0].text, /^Chicken Wings is currently unavailable/);
+  catalog.itemStoreStock.pop();
+  const [wings] = await send("wings 2pc korean spicy");
+  assert.match(wings.text, /I found (?:1 × )?Chicken Wings.*Korean Spicy.*2pcs with rice/);
+  assert.match((await send("Yes po"))[0].text, /How many/);
+  assert.match((await send("1"))[0].text, /₱139.00/);
+  await send("Edit items");
   assert.match((await send("choco java chip"))[0].text, /Choco Java Chip Frappe. Is that correct/);
   assert.match((await send("For delivery po"))[0].text, /delivery address/);
   assert.match((await send("For pickup po"))[0].text, /Is that correct/);
@@ -101,7 +123,7 @@ async function verifyChat() {
   assert.match((await send("Coffee Jelly"))[0].text, /unavailable/);
   assert.match((await send("Done"))[0].text, /₱200.00/);
   await send("Edit items");
-  assert.match((await send("2 large choco java chip with pearls"))[0].text, /2 × Choco Java Chip Frappe \(pearls, Large\)/);
+  assert.match((await send("2 large choco java chip with pearls"))[0].text, /2 × Choco Java Chip Frappe \(Pearls, Large\)/);
   assert.match((await send("Yes"))[0].text, /Selected: Pearls/);
   assert.match((await send("Espresso Shot"))[0].text, /Selected: Pearls, Espresso Shot/);
   assert.match((await send("Whipped Cream"))[0].text, /Too many options/);
