@@ -16,7 +16,7 @@ async function verifyChat() {
     "@/lib/giftCertificatePaymentQr": { GIFT_CERTIFICATE_PAYMENT_BRANCHES: [
       { id: storeId, name: "Pasong Tamo", qr: "/payment-qr/qrph_pasong-tamo.jpg" },
     ] },
-    "@/lib/menuVisibility": { isOptionGroupVisibleOn: () => true },
+    "@/lib/menuVisibility": { isOptionGroupVisibleOn: group => group.show_customer !== false && group.isAvailable !== false && group.is_available !== false },
     "@/lib/menuPromos": { isPromoMenuItem: () => false },
     "@/lib/menuAvailability.mjs": { withBranchMenuAvailability: items => items, isMenuItemAvailableAtBranch: () => true },
     "@/lib/storeOrderingStatus": { storeOrderingStatusMessage: () => null },
@@ -29,8 +29,17 @@ async function verifyChat() {
     stores: [{ id: storeId, customer_ordering_status: "open" }],
     items: [{ id: "item", name: "Choco Java Chip Frappe", price: 90, variants: [
       { id: "size", name: "Size", isRequired: true, options: [{ id: "regular", name: "Regular", price: 0 }, { id: "large", name: "Large", price: 10 }] },
+      { id: "extras", name: "Add-ons", isMultiSelect: true, maxSelection: 2, options: [
+        { id: "pearls", name: "Pearls", price: 15 },
+        { id: "shot", name: "Espresso Shot", price: 25 },
+        { id: "cream", name: "Whipped Cream", price: 20 },
+        { id: "jelly", name: "Coffee Jelly", price: 20 },
+      ] },
+      { id: "sugar", name: "Sugar Level", options: [{ id: "none", name: "No Sugar", price: 0 }] },
+      { id: "hidden", name: "POS Extras", show_customer: false, options: [{ id: "hidden-option", name: "Hidden Option", price: 1 }] },
     ] }],
-    optionGroupStoreAvailability: [], optionSelectionStoreAvailability: [],
+    optionGroupStoreAvailability: [{ store_id: storeId, group_key: "sugar level", is_available: false }],
+    optionSelectionStoreAvailability: [{ store_id: storeId, group_key: "add-ons", option_key: "coffee jelly", is_available: false }],
   };
   const source = fs.readFileSync("lib/messenger/order.js", "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -58,7 +67,8 @@ async function verifyChat() {
       assert.equal(name, "submit_messenger_web_order");
       assert.equal(data.p_proof_url, "https://example.test/proof.png");
       assert.equal(draft.step, "proof");
-      assert.equal(draft.details.total, 200);
+      assert.equal(draft.details.total, 280);
+      assert.deepEqual(draft.details.items[0].selectedOptions.map(option => option.id).sort(), ["large", "pearls", "shot"]);
       return { data: { id: "test-order", created: true, order: { id: "test-order" } } };
     },
   };
@@ -84,11 +94,18 @@ async function verifyChat() {
   assert.match((await send("For pickup po"))[0].text, /Is that correct/);
   assert.match((await send("Magkano po lahat?"))[0].text, /give you the total after/);
   assert.match((await send("Yes po"))[0].text, /How many/);
-  assert.match((await send("2 po"))[0].text, /Which Size.*Regular, Large/);
-  assert.match((await send("Large po"))[0].text, /₱200.00/);
+  assert.match((await send("2 po"))[0].text, /Which Size.*Regular.*Large \(\+₱10.00\)/);
+  const [options] = await send("Large po");
+  assert.match(options.text, /Pearls \(\+₱15.00\)/);
+  assert.doesNotMatch(options.text, /Coffee Jelly|Sugar Level|Hidden Option/);
+  assert.match((await send("Coffee Jelly"))[0].text, /unavailable/);
+  assert.match((await send("Done"))[0].text, /₱200.00/);
   await send("Edit items");
-  assert.match((await send("2 large choco java chip"))[0].text, /2 × Choco Java Chip Frappe \(Large\)/);
-  assert.match((await send("Yes"))[0].text, /₱200.00/);
+  assert.match((await send("2 large choco java chip with pearls"))[0].text, /2 × Choco Java Chip Frappe \(pearls, Large\)/);
+  assert.match((await send("Yes"))[0].text, /Selected: Pearls/);
+  assert.match((await send("Espresso Shot"))[0].text, /Selected: Pearls, Espresso Shot/);
+  assert.match((await send("Whipped Cream"))[0].text, /Too many options/);
+  assert.match((await send("Done"))[0].text, /₱280.00/);
   const qr = await send("Confirm order");
   assert.match(qr[1].attachment.payload.url, /qrph_pasong-tamo\.jpg$/);
   assert.equal(submissions, 0);
